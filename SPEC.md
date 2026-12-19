@@ -115,6 +115,16 @@ themselves regex rules that rely on literal `<...>` syntax as their own
 detection signature, so generic tag-stripping would delete the payload
 before those rules ever saw it.
 
+**Joined-text pass, not bigger fragments (#49).** A phrase split by bold formatting or a PDF line
+wrap scored Clean, because rules saw one run or line at a time. Merging fragments in the parsers
+would have fixed matching but destroyed the per-run visibility that structural rules and combos
+depend on, so fragments stay small and text rules get a second pass over each block, reporting only
+boundary-crossing matches. Blocks stop at the docx paragraph and the PDF page: PDFs have no
+paragraph concept, and guessing one from line spacing would hand an attacker a way to split phrases
+again. This forced a CONTENT-014 change: its old pattern allowed whitespace between any two
+characters, so joined prose looked like base64. It now requires long unbroken chunks, accepting that
+base64 broken into pieces under 16 characters is no longer flagged.
+
 ## Scoring: the repeat-hit cap (#9)
 
 Flagged as **"a scoring-philosophy change, not a tweak"** against

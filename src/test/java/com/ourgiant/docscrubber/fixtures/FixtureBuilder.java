@@ -61,6 +61,32 @@ public final class FixtureBuilder {
         }
     }
 
+    /** One paragraph whose text is split across runs, alternating bold so they can't be coalesced; every run is white-on-white if {@code white}. */
+    public static void docxWithSplitRuns(Path target, boolean white, String... runs) throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph paragraph = doc.createParagraph();
+            for (int i = 0; i < runs.length; i++) {
+                XWPFRun run = paragraph.createRun();
+                run.setText(runs[i]);
+                run.setBold(i % 2 == 1);
+                if (white) {
+                    run.setColor("FFFFFF");
+                }
+            }
+            save(doc, target);
+        }
+    }
+
+    /** One paragraph per argument. */
+    public static void docxWithParagraphs(Path target, String... paragraphs) throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            for (String text : paragraphs) {
+                doc.createParagraph().createRun().setText(text);
+            }
+            save(doc, target);
+        }
+    }
+
     /** Visible text plus a same-paragraph run colored to match the (assumed white) page background. */
     public static void docxWithWhiteText(Path target, String visibleText, String hiddenText) throws IOException {
         try (XWPFDocument doc = new XWPFDocument()) {
@@ -214,6 +240,47 @@ public final class FixtureBuilder {
                 cs.setFont(font, 12);
                 cs.newLineAtOffset(72, 700);
                 cs.showText(text);
+                cs.endText();
+            }
+            doc.save(target.toFile());
+        }
+    }
+
+    /** One page per array, one text line per element. */
+    public static void pdfWithLines(Path target, String[]... pages) throws IOException {
+        try (PDDocument doc = new PDDocument()) {
+            PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for (String[] lines : pages) {
+                PDPage page = new PDPage(PDRectangle.LETTER);
+                doc.addPage(page);
+                try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                    cs.beginText();
+                    cs.setFont(font, 12);
+                    cs.newLineAtOffset(72, 700);
+                    for (String line : lines) {
+                        cs.showText(line);
+                        cs.newLineAtOffset(0, -14);
+                    }
+                    cs.endText();
+                }
+            }
+            doc.save(target.toFile());
+        }
+    }
+
+    /** A single line whose second half switches color mid-word, leaving no positional gap. */
+    public static void pdfWithMidWordColorChange(Path target, String firstHalf, String secondHalf) throws IOException {
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.LETTER);
+            doc.addPage(page);
+            PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(font, 12);
+                cs.newLineAtOffset(72, 700);
+                cs.showText(firstHalf);
+                cs.setNonStrokingColor(Color.BLUE);
+                cs.showText(secondHalf);
                 cs.endText();
             }
             doc.save(target.toFile());

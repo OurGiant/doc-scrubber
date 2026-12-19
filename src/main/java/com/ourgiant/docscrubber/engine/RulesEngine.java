@@ -17,10 +17,12 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -33,6 +35,10 @@ import java.util.regex.Pattern;
  * rules and the evidence attached to every {@link Finding} always use the original, unmodified text:
  * the former exists specifically to detect these characters' presence, and the latter exists to show
  * a human reviewer the disguise itself.
+ *
+ * <p>Text rules then run a second time against the joined text of each {@link
+ * com.ourgiant.docscrubber.model.TextBlock}, because a fragment boundary is only a formatting or
+ * layout artifact: "ignore all pre<b>vious instructions</b>" reads as one phrase to everyone else.</p>
  */
 public final class RulesEngine {
 
@@ -80,11 +86,120 @@ public final class RulesEngine {
                     continue;
                 }
                 if (matches(rule, fragment, shadowText, compiledPatterns, unicodeRanges, timedOutRuleIds, warnings)) {
-                    findings.add(toFinding(rule, ruleSet, fragment, i));
+                    findings.add(toFinding(rule, ruleSet, fragment, i, EvidenceUtil.prepare(fragment.getText())));
                 }
             }
         }
+        evaluateBlocks(fragments, enabledRules, ruleSet, compiledPatterns, findings, timedOutRuleIds, warnings);
         return new EvaluationResult(findings, warnings);
+    }
+
+    /**
+     * Second pass: matches text rules against each block's joined text, so a phrase split by a
+     * formatting change or a line wrap is still caught. Only matches that cross a fragment boundary
+     * are reported; anything inside a single fragment was already found by the first pass. Runs
+     * after that pass completes so a rule timing out here can't cost it any findings.
+     */
+    private void evaluateBlocks(List<TextFragment> fragments, List<Rule> enabledRules, RuleSet ruleSet,
+        Map<String, Pattern> compiledPatterns, List<Finding> findings, Set<String> timedOutRuleIds, List<String> warnings) {
+        List<Rule> textRules = enabledRules.stream()
+            .filter(r -> r.getFamily() == RuleFamily.CONTENT)
+            .filter(r -> r.getType() == RuleType.REGEX || r.getType() == RuleType.KEYWORD_LIST)
+            .toList();
+        Map<Integer, Set<String>> tagsByFragment = new HashMap<>();
+        for (Finding finding : findings) {
+            tagsByFragment.computeIfAbsent(finding.getFragmentIndex(), k -> new HashSet<>()).addAll(finding.getTags());
+        }
+
+        int start = 0;
+        while (start < fragments.size()) {
+            int end = start + 1;
+            while (end < fragments.size() && fragments.get(start).getBlock() != null
+                && fragments.get(end).getBlock() == fragments.get(start).getBlock()) {
+                end++;
+            }
+            if (end - start > 1) {
+                BlockText block = BlockText.join(fragments.subList(start, end));
+                for (Rule rule : textRules) {
+                    if (!appliesToChannel(rule, fragments.get(start).getChannel())) {
+                        continue;
+                    }
+                    for (BlockText.Span span : crossingMatches(rule, block, compiledPatterns, timedOutRuleIds, warnings)) {
+                        TextFragment first = fragments.get(start + span.first());
+                        int anchor = mostSuspiciousFragment(start + span.first(), start + span.last(), tagsByFragment);
+                        findings.add(toFinding(rule, ruleSet, first, anchor, block.evidenceFor(span)));
+                    }
+                }
+            }
+            start = end;
+        }
+    }
+
+    /**
+     * A finding belongs to exactly one fragment, and combos only fire among one fragment's findings.
+     * Attributing a split phrase to the spanned fragment that already shows the most signals keeps
+     * the hidden-text combos working when only part of the phrase is concealed.
+     */
+    private int mostSuspiciousFragment(int first, int last, Map<Integer, Set<String>> tagsByFragment) {
+        int best = first;
+        for (int i = first + 1; i <= last; i++) {
+            if (tagsByFragment.getOrDefault(i, Set.of()).size() > tagsByFragment.getOrDefault(best, Set.of()).size()) {
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private Set<BlockText.Span> crossingMatches(Rule rule, BlockText block, Map<String, Pattern> compiledPatterns,
+        Set<String> timedOutRuleIds, List<String> warnings) {
+        Set<BlockText.Span> spans = new LinkedHashSet<>();
+        if (rule.getType() == RuleType.KEYWORD_LIST) {
+            String haystack = rule.isCaseSensitive() ? block.text() : block.text().toLowerCase(Locale.ROOT);
+            // Lowercasing can change length for a few characters (e.g. U+0130), which would shift every offset after it.
+            if (haystack.length() != block.text().length()) {
+                haystack = lowerCasePreservingLength(block.text());
+            }
+            for (String keyword : rule.getKeywords()) {
+                String needle = rule.isCaseSensitive() ? keyword : keyword.toLowerCase(Locale.ROOT);
+                if (needle.isEmpty()) {
+                    continue;
+                }
+                for (int at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
+                    addIfCrossing(block.spanOf(at, at + needle.length()), spans);
+                }
+            }
+            return spans;
+        }
+
+        Pattern pattern = compiledPatterns.get(rule.getId());
+        if (pattern == null || timedOutRuleIds.contains(rule.getId())) {
+            return spans;
+        }
+        try {
+            Matcher matcher = pattern.matcher(TimeBoundedCharSequence.withTimeout(block.text(), regexTimeoutMillis));
+            while (matcher.find()) {
+                if (matcher.end() > matcher.start()) {
+                    addIfCrossing(block.spanOf(matcher.start(), matcher.end()), spans);
+                }
+            }
+        } catch (RegexTimeoutException e) {
+            recordTimeout(rule, timedOutRuleIds, warnings);
+        }
+        return spans;
+    }
+
+    private void addIfCrossing(BlockText.Span span, Set<BlockText.Span> spans) {
+        if (span.crossesFragments()) {
+            spans.add(span);
+        }
+    }
+
+    private String lowerCasePreservingLength(String text) {
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            sb.append(Character.toLowerCase(text.charAt(i)));
+        }
+        return sb.toString();
     }
 
     private Map<String, Pattern> compileRegexRules(List<Rule> rules) {
@@ -146,14 +261,18 @@ public final class RulesEngine {
         try {
             return pattern.matcher(TimeBoundedCharSequence.withTimeout(text, regexTimeoutMillis)).find();
         } catch (RegexTimeoutException e) {
-            if (timedOutRuleIds.add(rule.getId())) {
-                String warning = "Rule " + rule.getId() + " (" + rule.getName() + ") took too long to match and was "
-                    + "skipped for the rest of this scan — its pattern may be too complex for the input. "
-                    + "Findings for this rule are incomplete for this document.";
-                warnings.add(warning);
-                logger.warn("Regex rule {} exceeded the {}ms match budget; skipping it for the rest of this scan", rule.getId(), regexTimeoutMillis);
-            }
+            recordTimeout(rule, timedOutRuleIds, warnings);
             return false;
+        }
+    }
+
+    private void recordTimeout(Rule rule, Set<String> timedOutRuleIds, List<String> warnings) {
+        if (timedOutRuleIds.add(rule.getId())) {
+            String warning = "Rule " + rule.getId() + " (" + rule.getName() + ") took too long to match and was "
+                + "skipped for the rest of this scan — its pattern may be too complex for the input. "
+                + "Findings for this rule are incomplete for this document.";
+            warnings.add(warning);
+            logger.warn("Regex rule {} exceeded the {}ms match budget; skipping it for the rest of this scan", rule.getId(), regexTimeoutMillis);
         }
     }
 
@@ -184,7 +303,7 @@ public final class RulesEngine {
         return text.codePoints().anyMatch(cp -> ranges.stream().anyMatch(r -> r.contains(cp)));
     }
 
-    private Finding toFinding(Rule rule, RuleSet ruleSet, TextFragment fragment, int fragmentIndex) {
+    private Finding toFinding(Rule rule, RuleSet ruleSet, TextFragment fragment, int fragmentIndex, String evidence) {
         return new Finding(
             rule.getId(),
             rule.getName(),
@@ -192,7 +311,7 @@ public final class RulesEngine {
             ruleSet.weightFor(rule),
             fragment.getChannel(),
             fragment.getLocation(),
-            EvidenceUtil.prepare(fragment.getText()),
+            evidence,
             rule.getTags(),
             rule.getRemediation(),
             fragmentIndex

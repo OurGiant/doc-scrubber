@@ -5,6 +5,7 @@ import com.ourgiant.docscrubber.model.DocumentFormat;
 import com.ourgiant.docscrubber.model.ExtractionModel;
 import com.ourgiant.docscrubber.model.RenderMode;
 import com.ourgiant.docscrubber.model.SourceLocation;
+import com.ourgiant.docscrubber.model.TextBlock;
 import com.ourgiant.docscrubber.model.TextFragment;
 import com.ourgiant.docscrubber.model.VisibilityAttributes;
 import org.apache.pdfbox.Loader;
@@ -164,6 +165,8 @@ public final class PdfParser implements DocumentParser {
         private int pendingPage = -1;
         private VisibilityAttributes pendingVisibility;
         private float lastEndX;
+        private TextBlock pageBlock = new TextBlock();
+        private String pendingSeparator = "";
         private float lastY;
 
         private float pageWidth;
@@ -186,6 +189,7 @@ public final class PdfParser implements DocumentParser {
         @Override
         protected void startPage(PDPage page) throws IOException {
             flush();
+            pageBlock = new TextBlock();
             PDRectangle box = page.getCropBox();
             pageWidth = box.getWidth();
             pageHeight = box.getHeight();
@@ -217,8 +221,12 @@ public final class PdfParser implements DocumentParser {
             String signature = page + "|" + renderMode + "|" + color.getRGB() + "|" + Math.round(fontSize * 2) + "|" + onPage;
 
             boolean sameLine = pendingSignature != null && Math.abs(y - lastY) <= Math.max(2f, fontSize * 0.5f);
+            boolean wordGap = x - lastEndX > fontSize * 0.25f;
             if (pendingSignature == null || !pendingSignature.equals(signature) || !sameLine) {
                 flush();
+                // A mid-word style change on one line leaves no gap; a line wrap (or any jump, including
+                // backwards) always reads as a word break.
+                pendingSeparator = sameLine && !wordGap && x >= lastEndX - fontSize ? "" : " ";
                 pendingSignature = signature;
                 pendingPage = page;
                 pendingVisibility = VisibilityAttributes.builder()
@@ -231,8 +239,7 @@ public final class PdfParser implements DocumentParser {
                     .position((double) x, (double) y)
                     .build();
             } else {
-                float gap = x - lastEndX;
-                if (gap > fontSize * 0.25f) {
+                if (wordGap) {
                     buffer.append(' ');
                 }
             }
@@ -271,7 +278,8 @@ public final class PdfParser implements DocumentParser {
 
         private void flush() {
             if (!buffer.isEmpty() && pendingVisibility != null) {
-                out.add(new TextFragment(buffer.toString(), Channel.BODY, SourceLocation.page(pendingPage), pendingVisibility));
+                out.add(new TextFragment(buffer.toString(), Channel.BODY, SourceLocation.page(pendingPage), pendingVisibility,
+                    pageBlock, pendingSeparator));
             }
             buffer.setLength(0);
             pendingSignature = null;
