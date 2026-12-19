@@ -71,6 +71,10 @@ com.ourgiant.docscrubber
 
 1.3.0 adds system tray support so the app can stay dormant instead of exiting when its window is closed (View > Minimize to Tray, on by default when the platform supports it, with a tray menu to reopen or exit), and a directory watch feature (Tools > Watch Folders...) that auto-scans new files dropped into registered folders and reports the verdict and score as a severity-styled tray notification. Batch-mode UI polish is still planned for a later release.
 
+1.4.0 adds scanning for common source and data text formats (TypeScript, JavaScript, Python, HTML, CSV).
+
+1.5.0 closes several ways a payload could score Clean. Phrases split by formatting or a PDF line wrap are now matched; docx tables, text boxes, endnotes and content controls are read; docx hidden text and colors are resolved through styles and backgrounds; and a document with no readable text says its content was not checked. Tracked insertions in docx no longer count as hidden text, and base64 detection no longer fires on ordinary prose. The interface now follows the display scale.
+
 ## Scope
 
 DocScrubber intentionally does not produce a "cleaned" copy of a scanned document, and won't. A tool that edits out what it found is taking ownership of the document's safety — and a detector that also hands back a guaranteed-safe rewrite is promising something it can't back up. Missing one payload variant and returning a document that now carries an implicit stamp of approval is worse than not sanitizing at all. Stripping to plain text to sidestep that risk just trades one problem for another (reformats the document, discards structure the recipient may need) without removing it, and a scan-clean-rescan loop only ever chases whatever the current ruleset happens to catch — in an adversarial setting, what it misses is exactly the risk.
