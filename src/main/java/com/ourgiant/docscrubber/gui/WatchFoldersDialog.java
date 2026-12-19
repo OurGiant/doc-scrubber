@@ -25,15 +25,15 @@ final class WatchFoldersDialog extends JDialog {
             listModel.addElement(dir);
         }
 
-        setLayout(new BorderLayout(8, 8));
-        ((JComponent) getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        setLayout(Ui.border(8, 8));
+        ((JComponent) getContentPane()).setBorder(Ui.pad(8, 8, 8, 8));
 
         JLabel hint = new JLabel("New supported files added to these folders are scanned automatically, with the result sent as a tray notification.");
-        hint.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        hint.setBorder(Ui.pad(0, 0, 8, 0));
         add(hint, BorderLayout.NORTH);
 
         JScrollPane scrollPane = new JScrollPane(list);
-        scrollPane.setPreferredSize(new Dimension(480, 220));
+        scrollPane.setPreferredSize(Ui.size(480, 220));
         add(scrollPane, BorderLayout.CENTER);
 
         JButton addButton = new JButton("Add Folder...");
@@ -43,7 +43,7 @@ final class WatchFoldersDialog extends JDialog {
         JButton closeButton = new JButton("Close");
         closeButton.addActionListener(e -> setVisible(false));
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel buttonPanel = new JPanel(Ui.row(FlowLayout.RIGHT, 5, 5));
         buttonPanel.add(addButton);
         buttonPanel.add(removeButton);
         buttonPanel.add(closeButton);

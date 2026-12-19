@@ -28,16 +28,16 @@ final class LogViewerDialog extends JDialog {
     LogViewerDialog(Frame parent) {
         super(parent, "Logs — " + LogPaths.currentLogFile(), false);
 
-        setLayout(new BorderLayout(8, 8));
-        ((JComponent) getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        setLayout(Ui.border(8, 8));
+        ((JComponent) getContentPane()).setBorder(Ui.pad(8, 8, 8, 8));
 
         logArea.setEditable(false);
-        logArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        Ui.mono(logArea);
         JScrollPane scrollPane = new JScrollPane(logArea);
-        scrollPane.setPreferredSize(new Dimension(760, 480));
+        scrollPane.setPreferredSize(Ui.size(760, 480));
         add(scrollPane, BorderLayout.CENTER);
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel buttonPanel = new JPanel(Ui.row(FlowLayout.RIGHT, 5, 5));
         JButton refreshButton = new JButton("Refresh");
         refreshButton.addActionListener(e -> reload(true));
         JButton openFolderButton = new JButton("Open Log Folder...");

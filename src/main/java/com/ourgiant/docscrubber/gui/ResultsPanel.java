@@ -35,9 +35,10 @@ final class ResultsPanel extends JPanel {
     ResultsPanel() {
         super(new BorderLayout());
 
-        bannerPanel.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
-        verdictLabel.setFont(verdictLabel.getFont().deriveFont(Font.BOLD, 18f));
-        scoreLabel.setFont(scoreLabel.getFont().deriveFont(Font.PLAIN, 14f));
+        bannerPanel.setBorder(Ui.pad(12, 16, 12, 16));
+        verdictLabel.putClientProperty("FlatLaf.style", "font: bold +6"); // relative to the interface font, so it scales
+        verdictLabel.setForeground(Ui.ON_PALE);
+        scoreLabel.setForeground(Ui.ON_PALE);
         JPanel bannerText = new JPanel(new GridLayout(2, 1));
         bannerText.setOpaque(false);
         bannerText.add(verdictLabel);
@@ -48,13 +49,14 @@ final class ResultsPanel extends JPanel {
         limitationsArea.setLineWrap(true);
         limitationsArea.setWrapStyleWord(true);
         limitationsArea.setOpaque(false);
-        limitationsArea.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        limitationsArea.setForeground(Ui.ON_PALE);
+        limitationsArea.setBorder(Ui.pad(8, 12, 8, 12));
         limitationsPanel.add(limitationsArea, BorderLayout.CENTER);
         limitationsPanel.setBackground(new Color(0xFF, 0xF3, 0xCD));
-        limitationsPanel.setBorder(BorderFactory.createMatteBorder(0, 4, 0, 0, new Color(0xE0, 0xA8, 0x00)));
+        limitationsPanel.setBorder(BorderFactory.createMatteBorder(0, Ui.px(4), 0, 0, new Color(0xE0, 0xA8, 0x00)));
         limitationsPanel.setVisible(false);
 
-        table.setRowHeight(22);
+        table.setRowHeight(Ui.px(22));
         table.setAutoCreateRowSorter(true);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -66,8 +68,8 @@ final class ResultsPanel extends JPanel {
         detailArea.setEditable(false);
         detailArea.setLineWrap(true);
         detailArea.setWrapStyleWord(true);
-        detailArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        detailArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        Ui.mono(detailArea);
+        detailArea.setBorder(Ui.pad(8, 8, 8, 8));
 
         JPanel topPanel = new JPanel(new BorderLayout());
         topPanel.add(bannerPanel, BorderLayout.NORTH);
@@ -75,7 +77,7 @@ final class ResultsPanel extends JPanel {
 
         JSplitPane tableAndDetail = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
             new JScrollPane(table), new JScrollPane(detailArea));
-        tableAndDetail.setResizeWeight(0.7);
+        tableAndDetail.setResizeWeight(0.5);
         tableAndDetail.setContinuousLayout(true);
 
         add(topPanel, BorderLayout.NORTH);
@@ -98,7 +100,7 @@ final class ResultsPanel extends JPanel {
     }
 
     private String emptyStateHtml() {
-        return "<html><body style='text-align:center; font-family:sans-serif; padding:24px;'>"
+        return "<html><body style='text-align:center; padding:" + Ui.px(24) + "px;'>"
             + "<h2 style='margin-bottom:4px;'>DocScrubber</h2>"
             + "<p style='color:#666; margin-top:0;'>Scans documents for prompt-injection &quot;poison "
             + "pills&quot; hidden from human readers but meant for AI tools.</p>"
@@ -107,7 +109,7 @@ final class ResultsPanel extends JPanel {
             + "1.&nbsp;File &rarr; Add Files... to queue a document<br>"
             + "2.&nbsp;Select it in the list to see its scan result here<br>"
             + "3.&nbsp;Rules &rarr; View Rules... to see what's being checked for</p>"
-            + "<p style='color:#888; font-size:11px; margin-top:20px;'>" + rulesSummaryResolver.get()
+            + "<p style='color:#888; font-size:" + Math.round(emptyLabel.getFont().getSize2D() * 0.85f) + "pt; margin-top:20px;'>" + rulesSummaryResolver.get()
             + "<br>Files over " + ScanLimits.describeMaxFileSize() + " are skipped for safety.</p>"
             + "</body></html>";
     }
@@ -119,7 +121,7 @@ final class ResultsPanel extends JPanel {
         topPanel.add(limitationsPanel, BorderLayout.SOUTH);
         JSplitPane tableAndDetail = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
             new JScrollPane(table), new JScrollPane(detailArea));
-        tableAndDetail.setResizeWeight(0.7);
+        tableAndDetail.setResizeWeight(0.5);
         tableAndDetail.setContinuousLayout(true);
         add(topPanel, BorderLayout.NORTH);
         add(tableAndDetail, BorderLayout.CENTER);
@@ -195,7 +197,9 @@ final class ResultsPanel extends JPanel {
             if (!isSelected) {
                 int modelRow = table.convertRowIndexToModel(row);
                 Severity severity = ((FindingsTableModel) table.getModel()).findingAt(modelRow).getSeverity();
-                c.setBackground(severityColor(severity));
+                Color background = severityColor(severity);
+                c.setBackground(background != null ? background : table.getBackground());
+                c.setForeground(background != null ? Ui.ON_PALE : table.getForeground());
             }
             return c;
         }
@@ -205,7 +209,7 @@ final class ResultsPanel extends JPanel {
                 case CRITICAL -> new Color(0xFD, 0xE0, 0xE0);
                 case HIGH -> new Color(0xFF, 0xE8, 0xCC);
                 case MEDIUM -> new Color(0xFF, 0xF8, 0xE1);
-                case LOW, INFO -> Color.WHITE;
+                case LOW, INFO -> null; // the theme's own table colors
             };
         }
     }

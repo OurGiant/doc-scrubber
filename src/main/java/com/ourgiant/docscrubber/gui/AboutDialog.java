@@ -38,20 +38,22 @@ final class AboutDialog extends JDialog {
         super(parent, "About DocScrubber", knownNewerRelease == null);
         String currentVersion = AppVersion.resolve();
 
-        setLayout(new BorderLayout(12, 12));
-        ((JComponent) getContentPane()).setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+        setLayout(Ui.border(12, 12));
+        ((JComponent) getContentPane()).setBorder(Ui.pad(16, 16, 16, 16));
 
-        JLabel iconLabel = new JLabel(loadAppIcon(48));
-        iconLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
+        JLabel iconLabel = new JLabel(loadAppIcon(Ui.px(48)));
+        iconLabel.setBorder(Ui.pad(0, 0, 0, 12));
         add(iconLabel, BorderLayout.WEST);
 
         JEditorPane note = new JEditorPane("text/html", buildHtml(currentVersion));
+        note.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true); // otherwise HTML ignores the font and its scale
+        note.setFont(UIManager.getFont("Label.font"));
         note.setEditable(false);
         note.setOpaque(false);
         note.setBorder(null);
         JScrollPane scrollPane = new JScrollPane(note);
         scrollPane.setBorder(null);
-        scrollPane.setPreferredSize(new Dimension(420, 260));
+        scrollPane.setPreferredSize(Ui.size(420, 260));
         add(scrollPane, BorderLayout.CENTER);
 
         JLabel updateLabel = new JLabel("Checking for updates...");
@@ -62,7 +64,7 @@ final class AboutDialog extends JDialog {
             startUpdateCheck(updateLabel, currentVersion);
         }
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel buttonPanel = new JPanel(Ui.row(FlowLayout.RIGHT, 5, 5));
         JButton closeButton = new JButton("Close");
         closeButton.addActionListener(e -> setVisible(false));
         buttonPanel.add(closeButton);
@@ -89,7 +91,7 @@ final class AboutDialog extends JDialog {
 
     private static String buildHtml(String currentVersion) {
         return """
-            <html><body style="font-family: sans-serif;">
+            <html><body>
             <h2 style="margin-top: 0;">DocScrubber</h2>
             <p>Version %s</p>
             <p>Scans PDF, Word, and plain-text documents for prompt-injection

@@ -81,8 +81,8 @@ final class RuleEditDialog extends JDialog {
         typeCombo.setRenderer(new EnumRenderer());
         severityCombo.setRenderer(new EnumRenderer());
 
-        setLayout(new BorderLayout(8, 8));
-        ((JComponent) getContentPane()).setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        setLayout(Ui.border(8, 8));
+        ((JComponent) getContentPane()).setBorder(Ui.pad(10, 10, 10, 10));
         add(buildFormPanel(), BorderLayout.CENTER);
         add(buildButtonPanel(), BorderLayout.SOUTH);
 
@@ -100,7 +100,7 @@ final class RuleEditDialog extends JDialog {
             updateTypeSpecificVisibility();
         }
 
-        setSize(600, 680);
+        Ui.sizeWindow(this, 720, 740);
         setLocationRelativeTo(owner);
     }
 
@@ -126,16 +126,16 @@ final class RuleEditDialog extends JDialog {
         form.add(formRow("Family:", familyCombo));
         form.add(formRow("Type:", typeCombo));
         form.add(formRow("Severity:", severityCombo));
-        form.add(formRow("Weight override (blank = use severity weight):", weightField));
+        form.add(formRow("Weight (blank = from severity):", weightField));
         form.add(formRow("", enabledCheck));
 
         form.add(formRow("Channels:", allChannelsCheck));
-        JPanel channelsGrid = new JPanel(new GridLayout(0, 3, 4, 2));
+        JPanel channelsGrid = new JPanel(new GridLayout(0, 3, Ui.px(4), Ui.px(2)));
         for (Channel channel : Channel.values()) {
             channelsGrid.add(channelChecks.get(channel));
         }
         JPanel channelsRow = new JPanel(new BorderLayout());
-        channelsRow.setBorder(BorderFactory.createEmptyBorder(0, 146, 6, 0));
+        channelsRow.setBorder(Ui.pad(0, 146, 6, 0));
         channelsRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         channelsRow.add(channelsGrid, BorderLayout.CENTER);
         form.add(channelsRow);
@@ -146,7 +146,7 @@ final class RuleEditDialog extends JDialog {
         descriptionArea.setLineWrap(true);
         descriptionArea.setWrapStyleWord(true);
         JScrollPane descScroll = new JScrollPane(descriptionArea);
-        descScroll.setPreferredSize(new Dimension(480, 70));
+        descScroll.setPreferredSize(Ui.size(480, 70));
         descScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
         form.add(descScroll);
 
@@ -165,7 +165,7 @@ final class RuleEditDialog extends JDialog {
         keywordsSection.add(sectionLabel("Keywords (one per line)"));
         keywordsArea.setLineWrap(true);
         JScrollPane keywordsScroll = new JScrollPane(keywordsArea);
-        keywordsScroll.setPreferredSize(new Dimension(480, 80));
+        keywordsScroll.setPreferredSize(Ui.size(480, 80));
         keywordsScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
         keywordsSection.add(keywordsScroll);
         form.add(keywordsSection);
@@ -177,21 +177,21 @@ final class RuleEditDialog extends JDialog {
         paramsSection.setLayout(new BoxLayout(paramsSection, BoxLayout.Y_AXIS));
         paramsSection.setAlignmentX(Component.LEFT_ALIGNMENT);
         paramsSection.add(sectionLabel("Params (JSON object)"));
-        paramsArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        Ui.mono(paramsArea);
         JScrollPane paramsScroll = new JScrollPane(paramsArea);
-        paramsScroll.setPreferredSize(new Dimension(480, 110));
+        paramsScroll.setPreferredSize(Ui.size(480, 110));
         paramsScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
         paramsSection.add(paramsScroll);
         form.add(paramsSection);
 
         JScrollPane outerScroll = new JScrollPane(form);
         outerScroll.setBorder(null);
-        outerScroll.getVerticalScrollBar().setUnitIncrement(16);
+        outerScroll.getVerticalScrollBar().setUnitIncrement(Ui.px(16));
         return outerScroll;
     }
 
     private JPanel buildButtonPanel() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel panel = new JPanel(Ui.row(FlowLayout.RIGHT, 5, 5));
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(e -> onSaveClicked());
         JButton cancelButton = new JButton("Cancel");
@@ -202,9 +202,9 @@ final class RuleEditDialog extends JDialog {
     }
 
     private JPanel formRow(String label, JComponent field) {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        JPanel row = new JPanel(Ui.row(FlowLayout.LEFT, 6, 2));
         JLabel l = new JLabel(label);
-        l.setPreferredSize(new Dimension(220, l.getPreferredSize().height));
+        l.setPreferredSize(new Dimension(Ui.px(220), l.getPreferredSize().height));
         row.add(l);
         row.add(field);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -215,7 +215,7 @@ final class RuleEditDialog extends JDialog {
         JLabel label = new JLabel(text);
         label.setFont(label.getFont().deriveFont(Font.BOLD));
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
-        label.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
+        label.setBorder(Ui.pad(8, 0, 2, 0));
         return label;
     }
 
