@@ -38,10 +38,10 @@ final class ValidationDialogs {
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
-        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        Ui.mono(area);
         area.setCaretPosition(0);
         JScrollPane scrollPane = new JScrollPane(area);
-        scrollPane.setPreferredSize(new Dimension(560, 320));
+        scrollPane.setPreferredSize(Ui.size(560, 320));
 
         int messageType = result.isValid() ? JOptionPane.WARNING_MESSAGE : JOptionPane.ERROR_MESSAGE;
         JOptionPane.showMessageDialog(parent, scrollPane, title, messageType);

@@ -83,41 +83,40 @@ final class RulesWindow extends JDialog {
         this.onSaved = onSaved;
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
-        setLayout(new BorderLayout(8, 8));
-        ((JComponent) getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        setLayout(Ui.border(8, 8));
+        ((JComponent) getContentPane()).setBorder(Ui.pad(8, 8, 8, 8));
 
         add(buildHeaderPanel(), BorderLayout.NORTH);
         tabs.addTab("Rules", buildRulesTab());
         tabs.addTab("Combos", buildCombosTab());
         add(tabs, BorderLayout.CENTER);
 
-        setSize(960, 660);
+        Ui.sizeWindow(this, 960, 660);
         setLocationRelativeTo(parent);
     }
 
     private JPanel buildHeaderPanel() {
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        Font small = sourceLabel.getFont().deriveFont(Font.PLAIN, 12f);
-        sourceLabel.setFont(small.deriveFont(Font.BOLD));
-        weightsLabel.setFont(small);
-        thresholdsLabel.setFont(small);
+        Ui.style(sourceLabel, "h4");
+        Ui.style(weightsLabel, "medium");
+        Ui.style(thresholdsLabel, "medium");
         panel.add(sourceLabel);
         panel.add(weightsLabel);
         panel.add(thresholdsLabel);
         panel.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, UIManager.getColor("Separator.foreground")),
-            BorderFactory.createEmptyBorder(0, 0, 8, 0)));
+            Ui.pad(0, 0, 8, 0)));
         return panel;
     }
 
     private JPanel buildRulesTab() {
-        JPanel actionsBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel actionsBar = new JPanel(Ui.row(FlowLayout.LEFT, 8, 4));
         actionsBar.add(addRuleButton);
         actionsBar.add(editRuleButton);
         actionsBar.add(duplicateRuleButton);
         actionsBar.add(deleteRuleButton);
-        actionsBar.add(Box.createHorizontalStrut(16));
+        actionsBar.add(Box.createHorizontalStrut(Ui.px(16)));
         actionsBar.add(saveButton);
         actionsBar.add(saveAsButton);
         dirtyLabel.setForeground(new Color(0xB0, 0x60, 0x00));
@@ -130,7 +129,7 @@ final class RulesWindow extends JDialog {
         saveButton.addActionListener(e -> onSave());
         saveAsButton.addActionListener(e -> onSaveAs());
 
-        JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JPanel filterBar = new JPanel(Ui.row(FlowLayout.LEFT, 8, 4));
         filterBar.add(new JLabel("Search:"));
         filterBar.add(searchField);
         filterBar.add(new JLabel("Family:"));
@@ -159,7 +158,7 @@ final class RulesWindow extends JDialog {
         severityCombo.addActionListener(e -> applyFilters());
         enabledOnlyCheck.addActionListener(e -> applyFilters());
 
-        rulesTable.setRowHeight(22);
+        rulesTable.setRowHeight(Ui.px(22));
         rulesTable.setAutoCreateRowSorter(true);
         rulesTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -171,8 +170,8 @@ final class RulesWindow extends JDialog {
         detailArea.setEditable(false);
         detailArea.setLineWrap(true);
         detailArea.setWrapStyleWord(true);
-        detailArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        detailArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        Ui.mono(detailArea);
+        detailArea.setBorder(Ui.pad(8, 8, 8, 8));
         detailArea.setText("Select a rule to see full details.");
 
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
@@ -191,7 +190,7 @@ final class RulesWindow extends JDialog {
     }
 
     private JPanel buildCombosTab() {
-        combosTable.setRowHeight(22);
+        combosTable.setRowHeight(Ui.px(22));
         combosTable.setAutoCreateRowSorter(true);
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(new JScrollPane(combosTable), BorderLayout.CENTER);

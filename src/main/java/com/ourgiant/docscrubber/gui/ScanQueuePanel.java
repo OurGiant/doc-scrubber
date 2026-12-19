@@ -47,7 +47,7 @@ final class ScanQueuePanel extends JPanel {
 
         JLabel dropHint = new JLabel("Drag files or folders here, or use Add Files/Folder...", SwingConstants.CENTER);
         dropHint.setForeground(Color.GRAY);
-        dropHint.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        dropHint.setBorder(Ui.pad(4, 4, 4, 4));
 
         JButton addButton = new JButton("Add Files/Folder...");
         addButton.addActionListener(e -> chooseFiles());
@@ -56,7 +56,7 @@ final class ScanQueuePanel extends JPanel {
         JButton removeAllButton = new JButton("Remove All");
         removeAllButton.addActionListener(e -> removeAllFiles());
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel buttons = new JPanel(Ui.row(FlowLayout.LEFT, 5, 5));
         buttons.add(addButton);
         buttons.add(removeButton);
         buttons.add(removeAllButton);

@@ -68,7 +68,7 @@ public final class MainWindow extends JFrame {
 
     public MainWindow() {
         setTitle("DocScrubber");
-        setSize(1150, 720);
+        Ui.sizeWindow(this, 1150, 720);
         setLocationRelativeTo(null);
         setAppIcon();
         setupCloseBehavior();
@@ -83,13 +83,13 @@ public final class MainWindow extends JFrame {
         initWatchService();
 
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, queuePanel, resultsPanel);
-        split.setDividerLocation(320);
+        split.setDividerLocation(Ui.px(390));
         // Non-continuous layout (the Swing default) only paints an XOR outline while dragging and
         // resizes on release, which reads as "the drag did nothing" until the exact moment the
         // mouse button comes up. Live-resize instead so the panel visibly follows the cursor.
         split.setContinuousLayout(true);
 
-        statusBar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        statusBar.setBorder(Ui.pad(4, 8, 4, 8));
 
         setLayout(new BorderLayout());
         add(buildCautionBanner(), BorderLayout.NORTH);
@@ -217,7 +217,7 @@ public final class MainWindow extends JFrame {
         banner.setOpaque(true);
         banner.setBackground(new Color(0xFF, 0xC1, 0x07));
         banner.setForeground(new Color(0x33, 0x22, 0x00));
-        banner.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
+        banner.setBorder(Ui.pad(8, 16, 8, 16));
         return banner;
     }
 

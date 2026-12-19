@@ -214,3 +214,9 @@ Swing projects and the only one that didn't already have one.
 doc-scrubber's `gui/` package layout and thin `ship-issue`/`verify`
 skills are themselves the reference examples cited for the other two
 projects' equivalent alignment issues.
+
+## Display scaling (#62)
+
+Every size and font in `gui/` goes through `Ui`, which scales with FlatLaf. Fixed pixels cropped the
+findings table and halved the detail text on a 2x display. This is the scaling part of codes-switcher's
+1.5.1 fix; its bundled fonts and wider redesign were left out. `UiScalingTest` fails on new fixed sizes.
