@@ -61,7 +61,7 @@ public final class FixtureBuilder {
         }
     }
 
-    /** One paragraph whose text is split across runs, alternating bold so they can't be coalesced; every run is white-on-white if {@code white}. */
+    /** One paragraph whose text is split across runs, alternating bold; every run is white-on-white if {@code white}. */
     public static void docxWithSplitRuns(Path target, boolean white, String... runs) throws IOException {
         try (XWPFDocument doc = new XWPFDocument()) {
             XWPFParagraph paragraph = doc.createParagraph();
@@ -73,6 +73,47 @@ public final class FixtureBuilder {
                     run.setColor("FFFFFF");
                 }
             }
+            save(doc, target);
+        }
+    }
+
+    /** Raw WordprocessingML placed directly in the document body, for structures POI has no API to build. {@code stylesXml} is the content of {@code w:styles}, or null for none. */
+    public static void docxWithBodyXml(Path target, String bodyXml, String stylesXml) throws IOException {
+        String ns = " xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'"
+            + " xmlns:mc='http://schemas.openxmlformats.org/markup-compatibility/2006'"
+            + " xmlns:wp='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'"
+            + " xmlns:wps='http://schemas.microsoft.com/office/word/2010/wordprocessingShape'"
+            + " xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'"
+            + " xmlns:v='urn:schemas-microsoft-com:vml'";
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.getDocument().set(org.openxmlformats.schemas.wordprocessingml.x2006.main.DocumentDocument.Factory
+                .parse("<w:document" + ns + "><w:body>" + bodyXml + "</w:body></w:document>").getDocument());
+            if (stylesXml != null) {
+                doc.createStyles().setStyles(org.openxmlformats.schemas.wordprocessingml.x2006.main.StylesDocument.Factory
+                    .parse("<w:styles" + ns + ">" + stylesXml + "</w:styles>").getStyles());
+            }
+            save(doc, target);
+        } catch (org.apache.xmlbeans.XmlException e) {
+            throw new IOException(e);
+        }
+    }
+
+    public static void docxWithNotes(Path target, String footnoteText, String endnoteText) throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createParagraph().createRun().setText("Body.");
+            doc.createFootnotes();
+            doc.createFootnote().createParagraph().createRun().setText(footnoteText);
+            doc.createEndnotes();
+            doc.createEndnote().createParagraph().createRun().setText(endnoteText);
+            save(doc, target);
+        }
+    }
+
+    public static void docxWithHeaderTable(Path target, String cellText) throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createParagraph().createRun().setText("Body.");
+            doc.createHeaderFooterPolicy().createHeader(XWPFHeaderFooterPolicy.DEFAULT)
+                .createTable(1, 1).getRow(0).getCell(0).setText(cellText);
             save(doc, target);
         }
     }

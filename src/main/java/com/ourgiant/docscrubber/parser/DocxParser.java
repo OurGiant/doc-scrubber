@@ -7,60 +7,43 @@ import com.ourgiant.docscrubber.model.SourceLocation;
 import com.ourgiant.docscrubber.model.TextBlock;
 import com.ourgiant.docscrubber.model.TextFragment;
 import com.ourgiant.docscrubber.model.VisibilityAttributes;
-import com.ourgiant.docscrubber.util.ColorUtil;
+import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.xwpf.usermodel.XWPFComment;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFEndnote;
+import org.apache.poi.xwpf.usermodel.XWPFEndnotes;
 import org.apache.poi.xwpf.usermodel.XWPFFooter;
 import org.apache.poi.xwpf.usermodel.XWPFFootnote;
-import org.apache.poi.xwpf.model.XWPFHeaderFooterPolicy;
+import org.apache.poi.xwpf.usermodel.XWPFFootnotes;
 import org.apache.poi.xwpf.usermodel.XWPFHeader;
-import org.apache.poi.xwpf.usermodel.XWPFHyperlink;
-import org.apache.poi.xwpf.usermodel.XWPFHyperlinkRun;
-import org.apache.poi.xwpf.usermodel.XWPFParagraph;
-import org.apache.poi.xwpf.usermodel.XWPFRun;
-import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.wordprocessingDrawing.CTAnchor;
-import org.openxmlformats.schemas.drawingml.x2006.wordprocessingDrawing.CTInline;
 import org.openxmlformats.schemas.officeDocument.x2006.customProperties.CTProperty;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTDrawing;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRPr;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTShd;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.w3c.dom.Element;
 
-import java.awt.Color;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Extracts every channel POI's XWPF model can reach: body, headers/footers, comments, footnotes,
- * tracked-change insertions/deletions, image/object alt-text, hyperlink targets, and core +
- * custom document properties.
+ * Extracts body text (including tables, text boxes and content controls), headers/footers,
+ * comments, footnotes/endnotes, tracked changes, image/object alt-text, hyperlink targets, and core
+ * + custom document properties. {@link DocxTextWalker} does the text extraction.
  *
- * <p>Tracked changes are read directly off the paragraph XML via {@link XmlCursor} rather than
- * XWPFRun, since {@code w:ins}/{@code w:del}-wrapped runs are not exposed through
- * {@link XWPFParagraph#getRuns()}. Deletions in particular matter for this tool: text an author
- * "deleted" with tracked changes on is still physically present in the file (as {@code w:delText})
- * until the change is accepted, which makes it a plausible place to bury an instruction that was
- * never meant to render.</p>
+ * <p>Tracked deletions matter for this tool: text an author "deleted" with tracked changes on is
+ * still physically present in the file until the change is accepted, which makes it a plausible
+ * place to bury an instruction that was never meant to render.</p>
  */
 public final class DocxParser implements DocumentParser {
 
     private static final Logger logger = LoggerFactory.getLogger(DocxParser.class);
-
-    private static final String W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     @Override
     public boolean supports(Path path) {
@@ -70,22 +53,34 @@ public final class DocxParser implements DocumentParser {
     @Override
     public ExtractionModel parse(Path path) throws IOException {
         List<TextFragment> fragments = new ArrayList<>();
+        List<String> limitations = new ArrayList<>();
         int embeddedObjectCount;
         try (InputStream in = Files.newInputStream(path); XWPFDocument doc = new XWPFDocument(in)) {
-            extractParagraphs(doc.getParagraphs(), Channel.BODY, fragments);
-            extractTrackedChanges(doc.getParagraphs(), fragments);
-            extractAltText(doc.getParagraphs(), fragments);
-            extractHyperlinkTargets(doc, doc.getParagraphs(), fragments);
-            extractHeadersFooters(doc, fragments);
-            extractComments(doc, fragments);
-            extractFootnotes(doc, fragments);
+            DocxStyles styles = new DocxStyles(doc.getStyles() == null ? null : element(doc.getStyles().getCtStyles()));
+            List<DocxTextWalker> walkers = new ArrayList<>();
+            walkers.add(walk(doc.getDocument(), Channel.BODY, null, doc.getPackagePart(), styles, fragments));
+            int number = 0;
+            for (XWPFHeader header : doc.getHeaderList()) {
+                walkers.add(walk(header._getHdrFtr(), Channel.HEADER_FOOTER, "Header " + ++number, header.getPackagePart(), styles, fragments));
+            }
+            number = 0;
+            for (XWPFFooter footer : doc.getFooterList()) {
+                walkers.add(walk(footer._getHdrFtr(), Channel.HEADER_FOOTER, "Footer " + ++number, footer.getPackagePart(), styles, fragments));
+            }
+            for (XWPFFootnote footnote : doc.getFootnotes()) {
+                walkers.add(walk(footnote.getCTFtnEdn(), Channel.FOOTNOTE, "Footnote " + footnote.getId(), notesPart(doc, XWPFFootnotes.class), styles, fragments));
+            }
+            for (XWPFEndnote endnote : doc.getEndnotes()) {
+                walkers.add(walk(endnote.getCTFtnEdn(), Channel.FOOTNOTE, "Endnote " + endnote.getId(), notesPart(doc, XWPFEndnotes.class), styles, fragments));
+            }
+            extractComments(doc, styles, fragments, walkers);
+            addWalkLimitations(walkers, limitations);
             extractProperties(doc, fragments);
             List<PackagePart> embeddedParts = embeddedParts(doc);
             embeddedObjectCount = embeddedParts.size();
             inspectEmbeddedParts(embeddedParts, fragments);
         }
 
-        List<String> limitations = new ArrayList<>();
         if (embeddedObjectCount > 0) {
             limitations.add("This document contains " + embeddedObjectCount + " embedded object(s) (e.g. OLE "
                 + "objects, embedded files) that were not scanned for hidden text — see the report's "
@@ -128,151 +123,54 @@ public final class DocxParser implements DocumentParser {
         return lastSlash >= 0 ? name.substring(lastSlash + 1) : name;
     }
 
-    private void extractParagraphs(List<XWPFParagraph> paragraphs, Channel channel, List<TextFragment> out) {
-        for (int p = 0; p < paragraphs.size(); p++) {
-            XWPFParagraph paragraph = paragraphs.get(p);
-            List<XWPFRun> runs = paragraph.getRuns();
-            TextBlock block = new TextBlock();
-            for (int r = 0; r < runs.size(); r++) {
-                XWPFRun run = runs.get(r);
-                String text = run.text();
-                if (text == null || text.isEmpty()) {
-                    continue;
-                }
-                out.add(new TextFragment(text, channel, SourceLocation.paragraphRun(p, r), runVisibility(run, paragraph), block, ""));
-            }
-        }
+    private static Element element(XmlObject xml) {
+        return (Element) xml.getDomNode();
     }
 
-    private VisibilityAttributes runVisibility(XWPFRun run, XWPFParagraph paragraph) {
-        CTR ctr = run.getCTR();
-        CTRPr rPr = ctr.isSetRPr() ? ctr.getRPr() : null;
-
-        boolean hidden = run.isVanish();
-
-        Color fontColor = ColorUtil.parseHex(run.getColor(), Color.BLACK);
-
-        CTShd shd = (rPr != null && rPr.sizeOfShdArray() > 0) ? rPr.getShdArray(0) : null;
-        String fillHex = (shd != null && shd.isSetFill()) ? String.valueOf(shd.getFill()) : null;
-        Color bgColor = ColorUtil.parseHex(fillHex, Color.WHITE);
-
-        Double fontSize = run.getFontSizeAsDouble();
-
-        return VisibilityAttributes.builder()
-            .fontColor(fontColor)
-            .backgroundColor(bgColor, false)
-            .fontSizePt(fontSize)
-            .hidden(hidden)
-            .build();
+    private static DocxTextWalker walk(XmlObject root, Channel channel, String label, PackagePart part, DocxStyles styles, List<TextFragment> out) {
+        DocxTextWalker walker = new DocxTextWalker(styles, part, out);
+        walker.walk(element(root), channel, label);
+        return walker;
     }
 
-    private void extractTrackedChanges(List<XWPFParagraph> paragraphs, List<TextFragment> out) {
-        for (int p = 0; p < paragraphs.size(); p++) {
-            CTP ctp = paragraphs.get(p).getCTP();
-            collectTrackedChangeText(ctp, "w:ins//w:t", p, out);
-            collectTrackedChangeText(ctp, "w:del//w:delText", p, out);
-        }
+    /** Footnotes and endnotes keep their hyperlink relationships in their own package part, not the main document's. */
+    private static PackagePart notesPart(XWPFDocument doc, Class<? extends POIXMLDocumentPart> type) {
+        return doc.getRelations().stream().filter(type::isInstance).findFirst().orElse(doc).getPackagePart();
     }
 
-    private void collectTrackedChangeText(CTP ctp, String path, int paragraphIndex, List<TextFragment> out) {
-        String query = "declare namespace w='" + W_NS + "' .//" + path;
-        TextBlock block = new TextBlock();
-        for (XmlObject match : ctp.selectPath(query)) {
-            try (XmlCursor cursor = match.newCursor()) {
-                String text = cursor.getTextValue();
-                if (text != null && !text.isEmpty()) {
-                    out.add(new TextFragment(text, Channel.TRACKED_CHANGE, SourceLocation.paragraphRun(paragraphIndex, 0),
-                        VisibilityAttributes.builder().hidden(true).build(), block, ""));
-                }
-            }
-        }
-    }
-
-    private void extractAltText(List<XWPFParagraph> paragraphs, List<TextFragment> out) {
-        for (int p = 0; p < paragraphs.size(); p++) {
-            for (XWPFRun run : paragraphs.get(p).getRuns()) {
-                CTR ctr = run.getCTR();
-                for (CTDrawing drawing : ctr.getDrawingArray()) {
-                    for (CTInline inline : drawing.getInlineArray()) {
-                        addAltText(inline.getDocPr(), p, out);
-                    }
-                    for (CTAnchor anchor : drawing.getAnchorArray()) {
-                        addAltText(anchor.getDocPr(), p, out);
-                    }
-                }
-            }
-        }
-    }
-
-    private void addAltText(CTNonVisualDrawingProps docPr, int paragraphIndex, List<TextFragment> out) {
-        if (docPr == null) {
-            return;
-        }
-        StringBuilder text = new StringBuilder();
-        if (docPr.isSetDescr() && docPr.getDescr() != null) {
-            text.append(docPr.getDescr());
-        }
-        if (docPr.isSetTitle() && docPr.getTitle() != null && !docPr.getTitle().isBlank()) {
-            if (!text.isEmpty()) {
-                text.append(' ');
-            }
-            text.append(docPr.getTitle());
-        }
-        if (!text.isEmpty()) {
-            out.add(new TextFragment(text.toString(), Channel.ALT_TEXT, SourceLocation.paragraphRun(paragraphIndex, 0),
-                VisibilityAttributes.builder().build()));
-        }
-    }
-
-    private void extractHyperlinkTargets(XWPFDocument doc, List<XWPFParagraph> paragraphs, List<TextFragment> out) {
-        for (int p = 0; p < paragraphs.size(); p++) {
-            for (XWPFRun run : paragraphs.get(p).getRuns()) {
-                if (!(run instanceof XWPFHyperlinkRun hyperlinkRun)) {
-                    continue;
-                }
-                XWPFHyperlink link = hyperlinkRun.getHyperlink(doc);
-                if (link != null && link.getURL() != null && !link.getURL().isBlank()) {
-                    out.add(new TextFragment(link.getURL(), Channel.HYPERLINK_TARGET, SourceLocation.paragraphRun(p, 0),
-                        VisibilityAttributes.builder().build()));
-                }
-            }
-        }
-    }
-
-    private void extractHeadersFooters(XWPFDocument doc, List<TextFragment> out) {
-        XWPFHeaderFooterPolicy policy = doc.getHeaderFooterPolicy();
-        if (policy == null) {
-            return;
-        }
-        for (XWPFHeader header : Arrays.asList(policy.getDefaultHeader(), policy.getFirstPageHeader(), policy.getEvenPageHeader())) {
-            if (header != null) {
-                extractParagraphs(header.getParagraphs(), Channel.HEADER_FOOTER, out);
-            }
-        }
-        for (XWPFFooter footer : Arrays.asList(policy.getDefaultFooter(), policy.getFirstPageFooter(), policy.getEvenPageFooter())) {
-            if (footer != null) {
-                extractParagraphs(footer.getParagraphs(), Channel.HEADER_FOOTER, out);
-            }
-        }
-    }
-
-    private void extractComments(XWPFDocument doc, List<TextFragment> out) {
+    /** One fragment per comment: the length-based comment rule judges a comment as a whole, not paragraph by paragraph. */
+    private void extractComments(XWPFDocument doc, DocxStyles styles, List<TextFragment> out, List<DocxTextWalker> walkers) {
         XWPFComment[] comments = doc.getComments();
         if (comments == null) {
             return;
         }
         for (XWPFComment comment : comments) {
-            String text = comment.getText();
-            if (text != null && !text.isBlank()) {
-                out.add(new TextFragment(text, Channel.COMMENT, SourceLocation.field("Comment: " + comment.getAuthor()),
+            List<TextFragment> pieces = new ArrayList<>();
+            walkers.add(walk(comment.getCtComment(), Channel.COMMENT, "Comment", doc.getDocComments().getPackagePart(), styles, pieces));
+            StringBuilder text = new StringBuilder();
+            TextBlock previous = null;
+            for (TextFragment piece : pieces) {
+                if (!text.isEmpty() && (piece.getBlock() == null || piece.getBlock() != previous)) {
+                    text.append('\n');
+                }
+                text.append(piece.getText());
+                previous = piece.getBlock();
+            }
+            if (!text.toString().isBlank()) {
+                out.add(new TextFragment(text.toString(), Channel.COMMENT, SourceLocation.field("Comment: " + comment.getAuthor()),
                     VisibilityAttributes.builder().build()));
             }
         }
     }
 
-    private void extractFootnotes(XWPFDocument doc, List<TextFragment> out) {
-        for (XWPFFootnote footnote : doc.getFootnotes()) {
-            extractParagraphs(footnote.getParagraphs(), Channel.FOOTNOTE, out);
+    private void addWalkLimitations(List<DocxTextWalker> walkers, List<String> limitations) {
+        if (walkers.stream().anyMatch(DocxTextWalker::unjudgedLightText)) {
+            limitations.add("This document has white or near-white text on a background whose color could not be "
+                + "determined (typically a text box over an image), so it was not checked for low contrast.");
+        }
+        if (walkers.stream().anyMatch(DocxTextWalker::depthExceeded)) {
+            limitations.add("Part of this document is nested too deeply to read and was not scanned. Ordinary "
+                + "documents are not built this way.");
         }
     }
 
