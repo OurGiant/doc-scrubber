@@ -121,10 +121,15 @@ public final class RulesEngine {
             if (end - start > 1) {
                 BlockText block = BlockText.join(fragments.subList(start, end));
                 for (Rule rule : textRules) {
-                    if (!appliesToChannel(rule, fragments.get(start).getChannel())) {
+                    // A block can mix channels (a tracked insertion in the middle of body text).
+                    if (fragments.subList(start, end).stream().noneMatch(f -> appliesToChannel(rule, f.getChannel()))) {
                         continue;
                     }
                     for (BlockText.Span span : crossingMatches(rule, block, compiledPatterns, timedOutRuleIds, warnings)) {
+                        if (fragments.subList(start + span.first(), start + span.last() + 1).stream()
+                            .noneMatch(f -> appliesToChannel(rule, f.getChannel()))) {
+                            continue;
+                        }
                         TextFragment first = fragments.get(start + span.first());
                         int anchor = mostSuspiciousFragment(start + span.first(), start + span.last(), tagsByFragment);
                         findings.add(toFinding(rule, ruleSet, first, anchor, block.evidenceFor(span)));

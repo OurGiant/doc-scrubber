@@ -71,11 +71,11 @@ Every rule has a `channels` list — `["*"]` for "every channel", or a subset li
 
 | Channel | What it is |
 |---|---|
-| `BODY` | Ordinary visible document text |
+| `BODY` | Ordinary document text. For docx this includes tables, text boxes and content controls |
 | `HEADER_FOOTER` | Page headers/footers (docx) |
 | `COMMENT` | Review comments (docx), or YAML `#`/XML `<!-- -->` comments |
 | `TRACKED_CHANGE` | Tracked-change insertions/deletions (docx) — a deletion is still physically in the file until accepted |
-| `FOOTNOTE` | Footnote text (docx) |
+| `FOOTNOTE` | Footnote and endnote text (docx) |
 | `METADATA` | Document properties/custom properties (docx, PDF) |
 | `ALT_TEXT` | Image/object alt-text and title (docx) |
 | `HYPERLINK_TARGET` | The URL a hyperlink run points to, not its visible label (docx) |
@@ -122,13 +122,16 @@ A fragment is one docx run or one same-style PDF line, so bolding half a phrase,
 wrap, splits it in two. After evaluating every fragment on its own, `regex` and `keywordList` rules
 run again over the joined shadow text of each **block**:
 
-- **docx**: the runs of one paragraph, joined with nothing between them (tracked insertions and
-  deletions are each joined separately, per paragraph)
+- **docx**: the runs of one paragraph, joined with nothing between them. Tracked insertions are
+  joined in place, as the accepted document would read; deletions are joined separately
 - **PDF**: all text on one page, in content-stream order, with a space at line wraps
 
 Only matches that cross a fragment boundary are reported, so nothing is counted twice. The finding
 is attributed to whichever spanned fragment already carries the most signals, which keeps combos
 (§3) working when only part of a phrase is hidden. Its evidence shows the text around the boundary.
+
+A docx fragment is a stretch of adjacent runs that look the same, so chopping white text into tiny
+runs doesn't slip it under STRUCT-001's length threshold.
 
 Not joined: separate docx paragraphs, separate PDF pages, and words hyphenated at a line end.
 
@@ -173,9 +176,9 @@ separate, higher threshold than metadata).
 
 | ID | Detector | Severity | Channels | Catches |
 |---|---|---|---|---|
-| STRUCT-001 | `lowContrastText` | critical | `*` | Font/background color nearly identical (white-on-white), 8+ chars |
+| STRUCT-001 | `lowContrastText` | critical | `*` | Font/background color nearly identical (white-on-white), 8+ chars. For docx, both colors are resolved through styles, shading, highlighting, table cells and text box fills; where the background can't be determined the text is not judged and a limitation says so |
 | STRUCT-002 | `tinyFont` | high | `*` | Font size under 2.0pt |
-| STRUCT-003 | `hiddenRun` | critical | `*` | docx `w:vanish` explicit hidden flag |
+| STRUCT-003 | `hiddenRun` | critical | `*` | docx `w:vanish` hidden flag, set directly or by a style; also tracked deletions |
 | STRUCT-004 | `invisibleRenderMode` | critical | `*` | PDF text render mode 3 (neither fill nor stroke) |
 | STRUCT-005 | `offPageText` | high | `*` | PDF text positioned outside the page's crop box |
 | STRUCT-006A | `suspiciousChannel` | medium | `metadata` | 40+ chars of prose in document properties |

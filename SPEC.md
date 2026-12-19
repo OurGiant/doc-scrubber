@@ -125,6 +125,19 @@ again. This forced a CONTENT-014 change: its old pattern allowed whitespace betw
 characters, so joined prose looked like base64. It now requires long unbroken chunks, accepting that
 base64 broken into pieces under 16 characters is no longer flagged.
 
+**Docx: walk everything, don't list containers (#50).** The parser asked POI for "the paragraphs",
+which left out tables, text boxes, endnotes and block content controls; each scored Clean with a
+payload in it. `DocxTextWalker` descends into every element it doesn't recognise instead, so a
+container nobody thought of is read by default. Consequences worth knowing:
+
+- Reading table cells made background resolution mandatory: a white-on-dark header row is ordinary
+  design, and without its shading would be a critical finding in countless normal documents.
+- Text boxes with a transparent, image or themed fill have an *unknown* background, not a white one
+  (cover pages). Near-white text there is disclosed as a limitation, per the no-false-positive priority.
+- Tracked insertions are no longer treated as hidden. Word displays them; flagging every one as a
+  critical hidden run marked any document with tracked changes as suspicious. Deletions still are.
+- Not read: field codes, and SmartArt/chart text, which live outside the document's own text.
+
 ## Scoring: the repeat-hit cap (#9)
 
 Flagged as **"a scoring-philosophy change, not a tweak"** against
