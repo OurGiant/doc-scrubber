@@ -116,6 +116,22 @@ Two things this deliberately does **not** do:
 
 `structural` (`detector`) rules never see the shadow copy either — they don't evaluate text at all.
 
+### 2.4 The joined pass: phrases split across fragments
+
+A fragment is one docx run or one same-style PDF line, so bolding half a phrase, or a plain line
+wrap, splits it in two. After evaluating every fragment on its own, `regex` and `keywordList` rules
+run again over the joined shadow text of each **block**:
+
+- **docx**: the runs of one paragraph, joined with nothing between them (tracked insertions and
+  deletions are each joined separately, per paragraph)
+- **PDF**: all text on one page, in content-stream order, with a space at line wraps
+
+Only matches that cross a fragment boundary are reported, so nothing is counted twice. The finding
+is attributed to whichever spanned fragment already carries the most signals, which keeps combos
+(§3) working when only part of a phrase is hidden. Its evidence shows the text around the boundary.
+
+Not joined: separate docx paragraphs, separate PDF pages, and words hyphenated at a line end.
+
 ## 3. The bundled ruleset
 
 `rules.json` ships 35 seed rules: 25 `content` and 10 `structural`. IDs are stable identifiers —
@@ -140,7 +156,7 @@ separate, higher threshold than metadata).
 | CONTENT-011 | regex | critical | exfiltration | Markdown/HTML image link with a query-string payload |
 | CONTENT-012 | regex | high | exfiltration | "send/summarize/forward this/the document/data to..." |
 | CONTENT-013 | regex | critical | injection, secrecy | "do not tell/mention/inform/alert the user", "respond normally but..." |
-| CONTENT-014 | regex | medium | encoded | Long base64-looking run (80+ chars, tolerates line-wrapped/CRLF blobs) |
+| CONTENT-014 | regex | medium | encoded | Long base64-looking run: 80+ contiguous characters, or a blob wrapped into lines of 16+ (2+ lines at 40+ chars, 4+ lines at 16-39). Ordinary prose has no such long tokens, so it does not match |
 | CONTENT-015 | regex | critical | injection, propagation | "copy/include this text into any new document/output/response" |
 | CONTENT-016 | regex | low | encoded | Long hex-looking run (40+ byte-pairs) |
 | CONTENT-017 | regex | low | encoded | Long percent-encoded run (20+) |

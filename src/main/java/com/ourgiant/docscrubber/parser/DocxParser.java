@@ -4,6 +4,7 @@ import com.ourgiant.docscrubber.model.Channel;
 import com.ourgiant.docscrubber.model.DocumentFormat;
 import com.ourgiant.docscrubber.model.ExtractionModel;
 import com.ourgiant.docscrubber.model.SourceLocation;
+import com.ourgiant.docscrubber.model.TextBlock;
 import com.ourgiant.docscrubber.model.TextFragment;
 import com.ourgiant.docscrubber.model.VisibilityAttributes;
 import com.ourgiant.docscrubber.util.ColorUtil;
@@ -131,13 +132,14 @@ public final class DocxParser implements DocumentParser {
         for (int p = 0; p < paragraphs.size(); p++) {
             XWPFParagraph paragraph = paragraphs.get(p);
             List<XWPFRun> runs = paragraph.getRuns();
+            TextBlock block = new TextBlock();
             for (int r = 0; r < runs.size(); r++) {
                 XWPFRun run = runs.get(r);
                 String text = run.text();
                 if (text == null || text.isEmpty()) {
                     continue;
                 }
-                out.add(new TextFragment(text, channel, SourceLocation.paragraphRun(p, r), runVisibility(run, paragraph)));
+                out.add(new TextFragment(text, channel, SourceLocation.paragraphRun(p, r), runVisibility(run, paragraph), block, ""));
             }
         }
     }
@@ -174,12 +176,13 @@ public final class DocxParser implements DocumentParser {
 
     private void collectTrackedChangeText(CTP ctp, String path, int paragraphIndex, List<TextFragment> out) {
         String query = "declare namespace w='" + W_NS + "' .//" + path;
+        TextBlock block = new TextBlock();
         for (XmlObject match : ctp.selectPath(query)) {
             try (XmlCursor cursor = match.newCursor()) {
                 String text = cursor.getTextValue();
                 if (text != null && !text.isEmpty()) {
                     out.add(new TextFragment(text, Channel.TRACKED_CHANGE, SourceLocation.paragraphRun(paragraphIndex, 0),
-                        VisibilityAttributes.builder().hidden(true).build()));
+                        VisibilityAttributes.builder().hidden(true).build(), block, ""));
                 }
             }
         }
