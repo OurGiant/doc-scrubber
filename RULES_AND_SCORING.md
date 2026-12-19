@@ -254,7 +254,8 @@ schema-overridable):
 
 ### 4.5 What does *not* affect the score
 
-`limitations` — PDF's heuristic-background disclosure, a regex rule that hit its time budget and
+`limitations` — PDF's heuristic-background disclosure, a document (or some PDF pages) with no readable
+text, a regex rule that hit its time budget and
 was skipped, an embedded-object/attachment count — are carried through to the report and GUI
 **unconditionally**, but never adjust the score itself. Inflating or deflating the number to
 account for what wasn't checked would misrepresent what was actually checked; the honest move is

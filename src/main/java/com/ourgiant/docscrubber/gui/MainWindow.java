@@ -194,8 +194,11 @@ public final class MainWindow extends JFrame {
         ScanResult result = results.get(file);
         if (result != null) {
             Verdict verdict = result.report().getVerdict();
-            String text = verdict.display() + " (" + result.report().getScore() + ")";
-            traySupport.showNotification(caption, text, trayMessageTypeFor(verdict));
+            TrayIcon.MessageType type = trayMessageTypeFor(verdict);
+            if (!result.hasReadableText() && type == TrayIcon.MessageType.INFO) {
+                type = TrayIcon.MessageType.WARNING;
+            }
+            traySupport.showNotification(caption, result.summary(), type);
             return;
         }
         String error = errors.get(file);
@@ -456,7 +459,7 @@ public final class MainWindow extends JFrame {
     private String statusFor(Path file) {
         ScanResult result = results.get(file);
         if (result != null) {
-            return result.report().getVerdict().display() + " (" + result.report().getScore() + ")";
+            return result.summary();
         }
         String error = errors.get(file);
         if (error != null) {

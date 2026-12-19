@@ -2,6 +2,7 @@ package com.ourgiant.docscrubber;
 
 import com.ourgiant.docscrubber.engine.Finding;
 import com.ourgiant.docscrubber.engine.RulesEngine;
+import com.ourgiant.docscrubber.model.Channel;
 import com.ourgiant.docscrubber.model.DocumentFormat;
 import com.ourgiant.docscrubber.model.ExtractionModel;
 import com.ourgiant.docscrubber.parser.ParserRegistry;
@@ -13,10 +14,20 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /** Ties parse -> rules -> score into the one call the GUI (and tests) actually need. */
 public final class DocumentScanner {
+
+    /** Channels holding the document's own text, as opposed to facts about it or its attachments. */
+    private static final Set<Channel> DOCUMENT_TEXT = EnumSet.of(
+        Channel.BODY, Channel.HEADER_FOOTER, Channel.COMMENT, Channel.TRACKED_CHANGE, Channel.FOOTNOTE);
+
+    private static final String NO_TEXT_LIMITATION = "No readable text was found in this document, so its content "
+        + "was not checked. It may be a scan or image (DocScrubber does not read text in images) or simply empty. "
+        + "A clean result here is not evidence that it is safe.";
 
     private final ParserRegistry parsers;
     private final RulesEngine engine;
@@ -41,11 +52,22 @@ public final class DocumentScanner {
 
         List<String> limitations = new ArrayList<>(model.getLimitations());
         limitations.addAll(evaluation.warnings());
+        boolean hasReadableText = model.getFragments().stream()
+            .anyMatch(f -> DOCUMENT_TEXT.contains(f.getChannel()) && !f.getText().isBlank());
+        if (!hasReadableText) {
+            limitations.addFirst(NO_TEXT_LIMITATION);
+        }
 
         ScoreReport report = scorer.score(evaluation.findings(), ruleSet, limitations, model.getEmbeddedObjectCount());
-        return new ScanResult(file, model.getFormat(), report);
+        return new ScanResult(file, model.getFormat(), report, hasReadableText);
     }
 
-    public record ScanResult(Path file, DocumentFormat format, ScoreReport report) {
+    /** @param hasReadableText false if the document itself yielded no text, so its score says nothing about its content */
+    public record ScanResult(Path file, DocumentFormat format, ScoreReport report, boolean hasReadableText) {
+
+        /** One-line verdict for places with no room for the limitations list, e.g. "Clean (0)". */
+        public String summary() {
+            return report.getVerdict().display() + " (" + report.getScore() + ")" + (hasReadableText ? "" : ", no readable text");
+        }
     }
 }

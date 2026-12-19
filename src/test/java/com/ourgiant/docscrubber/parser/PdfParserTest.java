@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.BitSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,6 +19,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PdfParserTest {
 
     private final PdfParser parser = new PdfParser();
+
+    @Test
+    void listsPagesWithoutTextWhenOtherPagesHaveSome(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("mixed.pdf");
+        String[] none = {};
+        FixtureBuilder.pdfWithLines(file, new String[] {"Text."}, none, new String[] {"More."}, none, none);
+
+        assertTrue(parser.parse(file).getLimitations().stream().anyMatch(l -> l.contains("page(s) 2, 4-5.")));
+    }
+
+    @Test
+    void missingPageListIsCutShort() {
+        BitSet oddPages = new BitSet();
+        for (int i = 0; i < 1000; i += 2) {
+            oddPages.set(i);
+        }
+        assertTrue(PdfParser.describeMissing(oddPages, 1000).endsWith("40, and others"));
+    }
 
     @Test
     void alwaysCarriesHonestyLimitations(@TempDir Path dir) throws Exception {
