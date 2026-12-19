@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -65,6 +66,8 @@ public final class PdfParser implements DocumentParser {
 
     private static final Logger logger = LoggerFactory.getLogger(PdfParser.class);
 
+    private static final int MAX_LISTED_PAGE_RANGES = 20;
+
     private static final List<String> LIMITATIONS = List.of(
         "PDF background color is assumed white for contrast analysis; text hidden against a "
             + "non-white or image background may not be detected as low-contrast.",
@@ -81,6 +84,8 @@ public final class PdfParser implements DocumentParser {
     public ExtractionModel parse(Path path) throws IOException {
         List<TextFragment> fragments = new ArrayList<>();
         int embeddedObjectCount;
+        int pageCount;
+        BitSet pagesWithText;
         try (PDDocument document = Loader.loadPDF(path.toFile())) {
             extractMetadata(document, fragments);
 
@@ -89,6 +94,8 @@ public final class PdfParser implements DocumentParser {
             stripper.setStartPage(1);
             stripper.setEndPage(document.getNumberOfPages());
             stripper.getText(document);
+            pageCount = document.getNumberOfPages();
+            pagesWithText = stripper.pagesWithText;
 
             Map<String, PDComplexFileSpecification> embeddedFiles = embeddedFiles(document);
             embeddedObjectCount = embeddedFiles.size();
@@ -96,11 +103,32 @@ public final class PdfParser implements DocumentParser {
         }
 
         List<String> limitations = new ArrayList<>(LIMITATIONS);
+        // If no page has text, DocumentScanner says so for the document as a whole.
+        if (!pagesWithText.isEmpty() && pagesWithText.cardinality() < pageCount) {
+            limitations.add("No readable text was found on page(s) " + describeMissing(pagesWithText, pageCount)
+                + ". Unless blank, they are probably scans or images, and their content was not checked.");
+        }
         if (embeddedObjectCount > 0) {
             limitations.add("This document contains " + embeddedObjectCount + " embedded file attachment(s) "
                 + "that were not scanned for hidden text — see the report's embeddedObjectCount field.");
         }
         return new ExtractionModel(path, DocumentFormat.PDF, fragments, limitations, embeddedObjectCount);
+    }
+
+    /** 1-based page ranges absent from {@code present}, e.g. "2, 5-9", cut short if there are very many. */
+    static String describeMissing(BitSet present, int pageCount) {
+        List<String> ranges = new ArrayList<>();
+        for (int start = present.nextClearBit(0); start < pageCount; ) {
+            if (ranges.size() == MAX_LISTED_PAGE_RANGES) {
+                ranges.add("and others");
+                break;
+            }
+            int next = present.nextSetBit(start);
+            int end = next < 0 ? pageCount : next;
+            ranges.add(end - start == 1 ? String.valueOf(end) : (start + 1) + "-" + end);
+            start = present.nextClearBit(end);
+        }
+        return String.join(", ", ranges);
     }
 
     /** The document-level embedded-files name tree (a PDF viewer's "Attachments" panel) — not page-level FileAttachment annotations or a Kids-structured name tree, which are rarer in practice. */
@@ -159,6 +187,7 @@ public final class PdfParser implements DocumentParser {
     private static final class VisibilityAwareStripper extends PDFTextStripper {
 
         private final List<TextFragment> out;
+        private final BitSet pagesWithText = new BitSet();
         private final StringBuilder buffer = new StringBuilder();
 
         private String pendingSignature;
@@ -245,6 +274,9 @@ public final class PdfParser implements DocumentParser {
             }
 
             buffer.append(unicode);
+            if (!unicode.isBlank()) {
+                pagesWithText.set(page);
+            }
             lastEndX = x + text.getWidthDirAdj();
             lastY = y;
         }
