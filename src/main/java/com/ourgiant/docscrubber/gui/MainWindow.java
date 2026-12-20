@@ -29,6 +29,7 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +60,8 @@ public final class MainWindow extends JFrame {
 
     private final Map<Path, ScanResult> results = new ConcurrentHashMap<>();
     private final Map<Path, String> errors = new ConcurrentHashMap<>();
+    /** Scans queued or running, so removing a file can cancel its scan. Only touched on the EDT. */
+    private final Map<Path, SwingWorker<ScanResult, Void>> activeScans = new HashMap<>();
 
     private final ScanQueuePanel queuePanel = new ScanQueuePanel(parserRegistry);
     private final ResultsPanel resultsPanel = new ResultsPanel();
@@ -86,6 +89,7 @@ public final class MainWindow extends JFrame {
         setJMenuBar(buildMenuBar());
 
         queuePanel.setOnFileAdded(this::scanAsync);
+        queuePanel.setOnFileRemoved(this::onFileRemoved);
         queuePanel.setOnSelectionChanged(this::onSelectionChanged);
         queuePanel.setStatusResolver(this::statusFor);
         resultsPanel.setRulesSummaryResolver(this::rulesSummaryText);
@@ -358,7 +362,7 @@ public final class MainWindow extends JFrame {
 
             // Existing results were scored against the previous ruleset; keep them visible but
             // stale results would be misleading, so re-scan everything against the new rules.
-            for (Path file : results.keySet()) {
+            for (Path file : queuePanel.files()) {
                 scanAsync(file);
             }
         } catch (IOException e) {
@@ -439,7 +443,8 @@ public final class MainWindow extends JFrame {
         errors.remove(file);
         queuePanel.refreshStatus();
 
-        scanExecutor.execute(new SwingWorker<ScanResult, Void>() {
+        cancelScan(file);
+        SwingWorker<ScanResult, Void> scan = new SwingWorker<>() {
             @Override
             protected ScanResult doInBackground() throws IOException {
                 return scanner.scan(file, ruleSet);
@@ -447,6 +452,9 @@ public final class MainWindow extends JFrame {
 
             @Override
             protected void done() {
+                if (!activeScans.remove(file, this)) {
+                    return; // the file was removed, or a newer scan replaced this one
+                }
                 try {
                     ScanResult result = get();
                     results.put(file, result);
@@ -463,7 +471,24 @@ public final class MainWindow extends JFrame {
                     notifyWatchResult(file);
                 }
             }
-        });
+        };
+        activeScans.put(file, scan);
+        scanExecutor.execute(scan);
+    }
+
+    private void cancelScan(Path file) {
+        SwingWorker<ScanResult, Void> scan = activeScans.remove(file);
+        if (scan != null) {
+            // One already running finishes in the background, and its result is dropped.
+            scan.cancel(false);
+        }
+    }
+
+    private void onFileRemoved(Path file) {
+        cancelScan(file);
+        results.remove(file);
+        errors.remove(file);
+        watchNotifyPending.remove(file);
     }
 
     private String statusFor(Path file) {
