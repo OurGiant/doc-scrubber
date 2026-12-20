@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -45,10 +44,9 @@ public final class RulesEngine {
     private static final Logger logger = LoggerFactory.getLogger(RulesEngine.class);
 
     /**
-     * Per-match budget for a single regex rule against a single fragment. Generous relative to
-     * normal matching (which finishes in microseconds even for long fragments) but bounded, so a
-     * pathological pattern in a loaded rules.json can't hang a scan indefinitely — see
-     * {@link TimeBoundedCharSequence}.
+     * Budget for a single regex rule against a single window of text. Generous relative to normal
+     * matching but bounded, so a pathological pattern in a loaded rules.json can't hang a scan
+     * indefinitely — see {@link WindowedMatcher}.
      */
     private static final long REGEX_TIMEOUT_MILLIS = 500;
 
@@ -65,7 +63,7 @@ public final class RulesEngine {
         this.regexTimeoutMillis = regexTimeoutMillis;
     }
 
-    /** @param findings pre-scoring matches; @param warnings one entry per rule that hit its regex time budget and was skipped for the rest of the scan */
+    /** @param findings pre-scoring matches; @param warnings one entry per regex rule that could not check all of the document */
     public record EvaluationResult(List<Finding> findings, List<String> warnings) {
     }
 
@@ -75,8 +73,7 @@ public final class RulesEngine {
         Map<String, List<UnicodeRanges.Range>> unicodeRanges = compileUnicodeRules(enabledRules);
 
         List<Finding> findings = new ArrayList<>();
-        Set<String> timedOutRuleIds = new HashSet<>();
-        List<String> warnings = new ArrayList<>();
+        WindowedMatcher matcher = new WindowedMatcher(regexTimeoutMillis);
         List<TextFragment> fragments = model.getFragments();
         for (int i = 0; i < fragments.size(); i++) {
             TextFragment fragment = fragments.get(i);
@@ -85,13 +82,13 @@ public final class RulesEngine {
                 if (!appliesToChannel(rule, fragment.getChannel())) {
                     continue;
                 }
-                if (matches(rule, fragment, shadowText, compiledPatterns, unicodeRanges, timedOutRuleIds, warnings)) {
+                if (matches(rule, fragment, shadowText, compiledPatterns, unicodeRanges, matcher)) {
                     findings.add(toFinding(rule, ruleSet, fragment, i, EvidenceUtil.prepare(fragment.getText())));
                 }
             }
         }
-        evaluateBlocks(fragments, enabledRules, ruleSet, compiledPatterns, findings, timedOutRuleIds, warnings);
-        return new EvaluationResult(findings, warnings);
+        evaluateBlocks(fragments, enabledRules, ruleSet, compiledPatterns, findings, matcher);
+        return new EvaluationResult(findings, warningsFor(enabledRules, matcher));
     }
 
     /**
@@ -101,7 +98,7 @@ public final class RulesEngine {
      * after that pass completes so a rule timing out here can't cost it any findings.
      */
     private void evaluateBlocks(List<TextFragment> fragments, List<Rule> enabledRules, RuleSet ruleSet,
-        Map<String, Pattern> compiledPatterns, List<Finding> findings, Set<String> timedOutRuleIds, List<String> warnings) {
+        Map<String, Pattern> compiledPatterns, List<Finding> findings, WindowedMatcher matcher) {
         List<Rule> textRules = enabledRules.stream()
             .filter(r -> r.getFamily() == RuleFamily.CONTENT)
             .filter(r -> r.getType() == RuleType.REGEX || r.getType() == RuleType.KEYWORD_LIST)
@@ -125,7 +122,7 @@ public final class RulesEngine {
                     if (fragments.subList(start, end).stream().noneMatch(f -> appliesToChannel(rule, f.getChannel()))) {
                         continue;
                     }
-                    for (BlockText.Span span : crossingMatches(rule, block, compiledPatterns, timedOutRuleIds, warnings)) {
+                    for (BlockText.Span span : crossingMatches(rule, block, compiledPatterns, matcher)) {
                         if (fragments.subList(start + span.first(), start + span.last() + 1).stream()
                             .noneMatch(f -> appliesToChannel(rule, f.getChannel()))) {
                             continue;
@@ -156,7 +153,7 @@ public final class RulesEngine {
     }
 
     private Set<BlockText.Span> crossingMatches(Rule rule, BlockText block, Map<String, Pattern> compiledPatterns,
-        Set<String> timedOutRuleIds, List<String> warnings) {
+        WindowedMatcher matcher) {
         Set<BlockText.Span> spans = new LinkedHashSet<>();
         if (rule.getType() == RuleType.KEYWORD_LIST) {
             String haystack = rule.isCaseSensitive() ? block.text() : block.text().toLowerCase(Locale.ROOT);
@@ -177,19 +174,15 @@ public final class RulesEngine {
         }
 
         Pattern pattern = compiledPatterns.get(rule.getId());
-        if (pattern == null || timedOutRuleIds.contains(rule.getId())) {
+        if (pattern == null) {
             return spans;
         }
-        try {
-            Matcher matcher = pattern.matcher(TimeBoundedCharSequence.withTimeout(block.text(), regexTimeoutMillis));
-            while (matcher.find()) {
-                if (matcher.end() > matcher.start()) {
-                    addIfCrossing(block.spanOf(matcher.start(), matcher.end()), spans);
-                }
+        matcher.forEachMatch(rule.getId(), pattern, block.text(), (start, end) -> {
+            if (end > start) {
+                addIfCrossing(block.spanOf(start, end), spans);
             }
-        } catch (RegexTimeoutException e) {
-            recordTimeout(rule, timedOutRuleIds, warnings);
-        }
+            return true;
+        });
         return spans;
     }
 
@@ -240,14 +233,14 @@ public final class RulesEngine {
     }
 
     private boolean matches(Rule rule, TextFragment fragment, String shadowText, Map<String, Pattern> compiledPatterns,
-        Map<String, List<UnicodeRanges.Range>> unicodeRanges, Set<String> timedOutRuleIds, List<String> warnings) {
+        Map<String, List<UnicodeRanges.Range>> unicodeRanges, WindowedMatcher matcher) {
         if (rule.getFamily() == RuleFamily.STRUCTURAL) {
             return detectorRegistry.lookup(rule.getDetector())
                 .map(detector -> safeEvaluate(detector, fragment, rule))
                 .orElse(false);
         }
         return switch (rule.getType()) {
-            case REGEX -> matchesRegex(rule, shadowText, compiledPatterns, timedOutRuleIds, warnings);
+            case REGEX -> matchesRegex(rule, shadowText, compiledPatterns, matcher);
             case KEYWORD_LIST -> matchesAnyKeyword(rule, shadowText);
             case UNICODE_CLASS -> matchesAnyCodePoint(fragment.getText(), unicodeRanges.get(rule.getId()));
             case DETECTOR -> false; // unreachable: DETECTOR only occurs on STRUCTURAL rules, handled above
@@ -255,30 +248,29 @@ public final class RulesEngine {
     }
 
     private boolean matchesRegex(Rule rule, String text, Map<String, Pattern> compiledPatterns,
-        Set<String> timedOutRuleIds, List<String> warnings) {
-        if (timedOutRuleIds.contains(rule.getId())) {
-            return false; // already known pathological against this document; don't keep re-timing-out per fragment
-        }
+        WindowedMatcher matcher) {
         Pattern pattern = compiledPatterns.get(rule.getId());
         if (pattern == null) {
             return false;
         }
-        try {
-            return pattern.matcher(TimeBoundedCharSequence.withTimeout(text, regexTimeoutMillis)).find();
-        } catch (RegexTimeoutException e) {
-            recordTimeout(rule, timedOutRuleIds, warnings);
+        boolean[] found = {false};
+        matcher.forEachMatch(rule.getId(), pattern, text, (start, end) -> {
+            found[0] = true;
             return false;
-        }
+        });
+        return found[0];
     }
 
-    private void recordTimeout(Rule rule, Set<String> timedOutRuleIds, List<String> warnings) {
-        if (timedOutRuleIds.add(rule.getId())) {
-            String warning = "Rule " + rule.getId() + " (" + rule.getName() + ") took too long to match and was "
-                + "skipped for the rest of this scan — its pattern may be too complex for the input. "
-                + "Findings for this rule are incomplete for this document.";
-            warnings.add(warning);
-            logger.warn("Regex rule {} exceeded the {}ms match budget; skipping it for the rest of this scan", rule.getId(), regexTimeoutMillis);
+    private List<String> warningsFor(List<Rule> rules, WindowedMatcher matcher) {
+        List<String> warnings = new ArrayList<>();
+        for (Rule rule : rules) {
+            if (matcher.isIncomplete(rule.getId())) {
+                warnings.add("Rule " + rule.getId() + " (" + rule.getName() + ") could not finish checking this document: "
+                    + "its pattern was too slow or too complex for some of the text. Findings for this rule may be incomplete.");
+                logger.warn("Regex rule {} could not check all of the document", rule.getId());
+            }
         }
+        return warnings;
     }
 
     private boolean safeEvaluate(Detector detector, TextFragment fragment, Rule rule) {
@@ -305,7 +297,16 @@ public final class RulesEngine {
         if (ranges == null) {
             return false;
         }
-        return text.codePoints().anyMatch(cp -> ranges.stream().anyMatch(r -> r.contains(cp)));
+        // Plain loops: a stream per character took a third of the time to scan a large file.
+        for (int i = 0, cp; i < text.length(); i += Character.charCount(cp)) {
+            cp = text.codePointAt(i);
+            for (UnicodeRanges.Range range : ranges) {
+                if (range.contains(cp)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private Finding toFinding(Rule rule, RuleSet ruleSet, TextFragment fragment, int fragmentIndex, String evidence) {

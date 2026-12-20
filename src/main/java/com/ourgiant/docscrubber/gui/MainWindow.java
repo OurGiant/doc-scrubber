@@ -34,6 +34,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class MainWindow extends JFrame {
 
@@ -43,6 +45,14 @@ public final class MainWindow extends JFrame {
     private final RulesLoader rulesLoader = new RulesLoader();
     private final RulesValidator rulesValidator = new RulesValidator(detectorRegistry);
     private final ParserRegistry parserRegistry = new ParserRegistry();
+    /** Not SwingWorker's own pool: its 10 threads would scan 10 large files at once, starving each other of time and memory. */
+    private final ExecutorService scanExecutor = Executors.newFixedThreadPool(
+        Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 4),
+        r -> {
+            Thread thread = new Thread(r, "docscrubber-scan");
+            thread.setDaemon(true);
+            return thread;
+        });
     private final DocumentScanner scanner = new DocumentScanner(parserRegistry, new RulesEngine(detectorRegistry), new Scorer());
 
     private final AppPreferences preferences = new AppPreferences();
@@ -429,7 +439,7 @@ public final class MainWindow extends JFrame {
         errors.remove(file);
         queuePanel.refreshStatus();
 
-        new SwingWorker<ScanResult, Void>() {
+        scanExecutor.execute(new SwingWorker<ScanResult, Void>() {
             @Override
             protected ScanResult doInBackground() throws IOException {
                 return scanner.scan(file, ruleSet);
@@ -453,7 +463,7 @@ public final class MainWindow extends JFrame {
                     notifyWatchResult(file);
                 }
             }
-        }.execute();
+        });
     }
 
     private String statusFor(Path file) {

@@ -57,11 +57,14 @@ Every rule in `rules.json` has a `family` and a `type`, and the two are constrai
 - **`detector`** — delegates to a named, built-in Java class (see §6) via `params.detector`'s id;
   the `params` object is passed through to it untyped, so each detector defines its own knobs.
 
-A regex rule gets a **500ms per-fragment time budget** (`RulesEngine.REGEX_TIMEOUT_MILLIS`). A
-pattern that exceeds it is skipped for the rest of that document (not re-attempted per fragment)
-and surfaced as a scan limitation — this exists so a pathological pattern in a hand-edited
-`rules.json` can't hang a scan on adversarial input (ReDoS protection), and so a timeout is always
-visible rather than silently producing an incomplete result.
+A regex rule gets a **500ms time budget per window of text** (`RulesEngine.REGEX_TIMEOUT_MILLIS`).
+Text longer than 256K characters is matched in windows that overlap by 16K, so a large file gets
+proportionally more time. A window that runs out of time, or overflows Java's regex stack, is
+skipped; after 3 of those, or 10 seconds in total, the rule is skipped for the rest of the document.
+Either way it is surfaced as a scan limitation. This exists so a pathological pattern in a
+hand-edited `rules.json` can't hang a scan on adversarial input (ReDoS protection), and so an
+incomplete result is always visible. When writing a pattern, prefer possessive repeats (`{40,}+`)
+for long runs: they can't backtrack or overflow.
 
 ### 2.2 Channels
 
@@ -255,8 +258,8 @@ schema-overridable):
 ### 4.5 What does *not* affect the score
 
 `limitations` — PDF's heuristic-background disclosure, a document (or some PDF pages) with no readable
-text, a regex rule that hit its time budget and
-was skipped, an embedded-object/attachment count — are carried through to the report and GUI
+text, a regex rule that could not
+finish checking the document, an embedded-object/attachment count — are carried through to the report and GUI
 **unconditionally**, but never adjust the score itself. Inflating or deflating the number to
 account for what wasn't checked would misrepresent what was actually checked; the honest move is
 to say so plainly next to the number, not fold it into the number.

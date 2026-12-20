@@ -15,6 +15,7 @@ final class TimeBoundedCharSequence implements CharSequence {
 
     private final CharSequence inner;
     private final long deadlineNanos;
+    private int reads;
 
     private TimeBoundedCharSequence(CharSequence inner, long deadlineNanos) {
         this.inner = inner;
@@ -32,7 +33,8 @@ final class TimeBoundedCharSequence implements CharSequence {
 
     @Override
     public char charAt(int index) {
-        if (System.nanoTime() > deadlineNanos) {
+        // Reading the clock costs far more than reading a char; every 1024th read (and the first) is plenty.
+        if ((reads++ & 0x3FF) == 0 && System.nanoTime() - deadlineNanos > 0) {
             throw new RegexTimeoutException();
         }
         return inner.charAt(index);
