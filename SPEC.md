@@ -236,3 +236,14 @@ longer disables the rule for the whole document.
 - **Parallel scans** run on their own pool (half the cores, at most 4). SwingWorker's pool ran 10 at
   once, which used up the time budgets.
 - Skipped checks still never change the verdict, as everywhere else; they are listed as limitations.
+
+## Adding folders (#70)
+
+Adding a folder used to queue every supported file in every subfolder. A directory of git repos queued
+about 400,000. Subfolders are now included only when the user asks, matching watched folders, which
+never looked below their own directory.
+
+- **Over 10,000 files is refused, not cut short**: a partial scan could pass for a full one.
+- **`node_modules`, `.git` and similar are not skipped silently**: hidden instructions can sit there too.
+- Removing a file cancels its scan. Reloading rules rescans everything in the queue, including files
+  that were still waiting or had failed.

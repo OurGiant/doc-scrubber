@@ -15,20 +15,29 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
 /** Drag-and-drop + file-chooser queue of documents to scan. Scanning itself and status display are driven by {@link MainWindow}; this panel only manages membership and selection. */
 final class ScanQueuePanel extends JPanel {
 
     private final ParserRegistry parserRegistry;
+    /** Larger folders are confirmed first, even without subfolders. */
+    private static final int CONFIRM_ABOVE = 500;
+
+    /** The same files as {@link #listModel}, for constant-time membership checks. */
+    private final Set<Path> queued = new LinkedHashSet<>();
     private final DefaultListModel<Path> listModel = new DefaultListModel<>();
     private final JList<Path> list = new JList<>(listModel);
 
     private Consumer<Path> onFileAdded = p -> {
+    };
+    private Consumer<Path> onFileRemoved = p -> {
     };
     private Consumer<Path> onSelectionChanged = p -> {
     };
@@ -73,6 +82,10 @@ final class ScanQueuePanel extends JPanel {
         this.onFileAdded = listener;
     }
 
+    void setOnFileRemoved(Consumer<Path> listener) {
+        this.onFileRemoved = listener;
+    }
+
     void setOnSelectionChanged(Consumer<Path> listener) {
         this.onSelectionChanged = listener;
     }
@@ -109,16 +122,29 @@ final class ScanQueuePanel extends JPanel {
     }
 
     private void removeSelected() {
-        for (Path p : list.getSelectedValuesList()) {
-            listModel.removeElement(p);
-        }
+        remove(new HashSet<>(list.getSelectedValuesList()));
     }
 
     private void removeAllFiles() {
-        listModel.clear();
+        remove(new HashSet<>(queued));
     }
 
-    /** Dispatches a chosen or dropped path: a single file goes through the usual supported-type check (with a warning dialog if not), a folder is walked recursively in the background and only its supported files are added silently — a folder can easily contain hundreds of irrelevant files, and a per-file warning popup for each would be unusable. */
+    private void remove(Set<Path> paths) {
+        if (paths.isEmpty()) {
+            return;
+        }
+        queued.removeAll(paths);
+        listModel.clear();
+        listModel.addAll(queued);
+        paths.forEach(onFileRemoved);
+    }
+
+    /** Every file in the queue, in the order shown. */
+    List<Path> files() {
+        return List.copyOf(queued);
+    }
+
+    /** Dispatches a chosen or dropped path: a single file goes through the usual supported-type check (with a warning dialog if not), a folder is read in the background and only its supported files are considered — a folder can easily contain hundreds of irrelevant files, and a per-file warning popup for each would be unusable. See {@link #chooseFrom} for subfolders and limits. */
     private void addPath(Path path) {
         if (Files.isDirectory(path)) {
             addFolderAsync(path);
@@ -136,21 +162,16 @@ final class ScanQueuePanel extends JPanel {
     }
 
     private void addFolderAsync(Path dir) {
-        new SwingWorker<List<Path>, Void>() {
+        new SwingWorker<FolderContents, Void>() {
             @Override
-            protected List<Path> doInBackground() throws IOException {
-                try (Stream<Path> walk = Files.walk(dir)) {
-                    return walk.filter(Files::isRegularFile)
-                        .filter(parserRegistry::isSupported)
-                        .sorted(Comparator.naturalOrder())
-                        .toList();
-                }
+            protected FolderContents doInBackground() throws IOException {
+                return FolderContents.read(dir, parserRegistry::isSupported);
             }
 
             @Override
             protected void done() {
                 try {
-                    get().forEach(ScanQueuePanel.this::addSupportedFile);
+                    addSupportedFiles(chooseFrom(dir, get()));
                 } catch (Exception e) {
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
                     JOptionPane.showMessageDialog(ScanQueuePanel.this,
@@ -161,14 +182,78 @@ final class ScanQueuePanel extends JPanel {
         }.execute();
     }
 
+    /**
+     * Which of a folder's files to add. Subfolders are only ever included on request, and a folder
+     * over the limit is refused rather than cut short: a partial scan could pass for a full one.
+     */
+    private List<Path> chooseFrom(Path dir, FolderContents contents) {
+        String name = "\"" + (dir.getFileName() == null ? dir : dir.getFileName()) + "\"";
+        String limit = String.format("%,d", FolderContents.MAX_FILES);
+        int direct = contents.direct().size();
+        if (contents.tooManyDirect()) {
+            JOptionPane.showMessageDialog(this, name + " holds more than " + limit + " files, too many to scan at once.\n"
+                + "Add a smaller folder, or pick the files you need.", "Too many files", JOptionPane.WARNING_MESSAGE);
+            return List.of();
+        }
+
+        boolean hasNested = contents.tooManyNested() || !contents.nested().isEmpty();
+        String unreadable = contents.unreadableFolders() == 0 ? ""
+            : "\n\nSome subfolders or files could not be read and are not included: " + contents.unreadableFolders() + ".";
+        if (!hasNested) {
+            if (direct == 0) {
+                JOptionPane.showMessageDialog(this, "No supported files found in " + name + "." + unreadable,
+                    "Nothing to scan", JOptionPane.INFORMATION_MESSAGE);
+                return List.of();
+            }
+            if (direct <= CONFIRM_ABOVE && unreadable.isEmpty()) {
+                return contents.direct();
+            }
+        }
+
+        String thisFolder = (hasNested ? "This folder only (" : "Add all (") + String.format("%,d", direct) + ")";
+        String withSubfolders = "Include subfolders (" + String.format("%,d", direct + contents.nested().size()) + ")";
+        List<String> options = new ArrayList<>();
+        if (direct > 0) {
+            options.add(thisFolder);
+        }
+        if (hasNested && !contents.tooManyNested()) {
+            options.add(withSubfolders);
+        }
+        options.add("Cancel");
+
+        String message;
+        if (contents.tooManyNested()) {
+            message = "The subfolders of " + name + " hold too many files to scan at once (the limit is " + limit + ").\n"
+                + "To scan those, add a smaller folder.";
+        } else if (hasNested) {
+            message = name + " has subfolders with files that can be scanned.\nWhich files do you want to add?";
+        } else {
+            message = name + " has " + String.format("%,d", direct) + " files to scan. Add them all?";
+        }
+        int choice = JOptionPane.showOptionDialog(this, message + unreadable, "Add folder", JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE, null, options.toArray(), options.getFirst());
+        if (choice < 0) {
+            return List.of();
+        }
+        String chosen = options.get(choice);
+        return chosen.equals(thisFolder) ? contents.direct() : chosen.equals(withSubfolders) ? contents.all() : List.of();
+    }
+
     private void addSupportedFile(Path path) {
-        if (listModel.contains(path)) {
-            list.setSelectedValue(path, true);
+        addSupportedFiles(List.of(path));
+    }
+
+    private void addSupportedFiles(List<Path> paths) {
+        if (paths.isEmpty()) {
             return;
         }
-        listModel.addElement(path);
-        list.setSelectedValue(path, true);
-        onFileAdded.accept(path);
+        List<Path> added = paths.stream().filter(queued::add).toList();
+        listModel.addAll(added);
+        // By index: finding a value in the list is a linear search.
+        int last = added.isEmpty() ? listModel.indexOf(paths.getLast()) : listModel.size() - 1;
+        list.setSelectedIndex(last);
+        list.ensureIndexIsVisible(last);
+        added.forEach(onFileAdded);
     }
 
     private final class DropHandler extends java.awt.dnd.DropTargetAdapter {
