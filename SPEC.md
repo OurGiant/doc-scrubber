@@ -220,3 +220,19 @@ projects' equivalent alignment issues.
 Every size and font in `gui/` goes through `Ui`, which scales with FlatLaf. Fixed pixels cropped the
 findings table and halved the detail text on a 2x display. This is the scaling part of codes-switcher's
 1.5.1 fix; its bundled fonts and wider redesign were left out. `UiScalingTest` fails on new fixed sizes.
+
+## Large files and the regex budget (#68)
+
+The 500ms budget used to cover a whole fragment, and a text file can be one fragment. Around 5MB,
+ordinary rules ran out of time, and a 20MB file with an obvious payload scored Clean. Long text is now
+matched in overlapping windows, each with its own budget (`WindowedMatcher`), and a failed window no
+longer disables the rule for the whole document.
+
+- **Accepted gap**: above 256K characters, a match longer than the 16K overlap can be missed if it
+  straddles two windows. Bundled phrases are far shorter.
+- **Stack overflow**: Java's regex engine recurses on some repeated groups. CONTENT-014 and CONTENT-016
+  overflowed on a few hundred KB of hex lines and failed the scan. Both now use possessive repeats, and
+  an overflow in any other rule is treated like a timeout.
+- **Parallel scans** run on their own pool (half the cores, at most 4). SwingWorker's pool ran 10 at
+  once, which used up the time budgets.
+- Skipped checks still never change the verdict, as everywhere else; they are listed as limitations.
