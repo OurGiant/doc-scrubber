@@ -1,38 +1,51 @@
 package com.ourgiant.docscrubber.parser;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MappingIterator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.ourgiant.docscrubber.ScanLimits;
 import com.ourgiant.docscrubber.model.Channel;
 import com.ourgiant.docscrubber.model.DocumentFormat;
 import com.ourgiant.docscrubber.model.ExtractionModel;
 import com.ourgiant.docscrubber.model.SourceLocation;
 import com.ourgiant.docscrubber.model.TextFragment;
 import com.ourgiant.docscrubber.model.VisibilityAttributes;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.events.CommentEvent;
+import org.yaml.snakeyaml.events.Event;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.io.StringReader;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Extracts every string value in a .yaml/.yml file (same neutral-visibility approach as
- * {@link JsonParser}, sharing {@link JsonNodeTextExtractor} since both parse into the same Jackson
- * tree model), plus standalone {@code #} comment lines as {@link Channel#COMMENT} fragments — a
- * channel a YAML-consuming tool's parser never sees, since comments aren't part of the parsed model
- * at all.
+ * Extracts every string value and key in every document of a .yaml/.yml file (sharing
+ * {@link JsonNodeTextExtractor} with {@link JsonParser}), plus every {@code #} comment, whole-line
+ * or after a value, as {@link Channel#COMMENT} — a channel a YAML-consuming tool never sees.
  *
- * <p>Only whole-line comments (the line's first non-whitespace character is {@code #}) are
- * detected. An inline trailing comment after a value (e.g. {@code key: value # comment}) is not
- * reliably distinguishable from a {@code #} inside a quoted scalar without a real YAML tokenizer,
- * so that case is not covered — a deliberate, documented scope limit, not an oversight.</p>
+ * <p>Comments come from SnakeYAML's own comment events, so a {@code #} inside a quoted value is never
+ * mistaken for one. YAML forbids most control characters, and one stray character (often a symbol
+ * mangled by a wrong encoding) used to fail the whole scan; they are read as spaces instead, and a
+ * limitation says so.</p>
  */
 public final class YamlParser implements DocumentParser {
 
-    private final ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
+    private static final int CODE_POINT_LIMIT = (int) Math.min(Integer.MAX_VALUE, ScanLimits.MAX_FILE_SIZE_BYTES);
+
+    private final ObjectMapper mapper = new ObjectMapper(YAMLFactory.builder().loaderOptions(loaderOptions(false)).build());
+
+    private static LoaderOptions loaderOptions(boolean processComments) {
+        LoaderOptions options = new LoaderOptions();
+        // SnakeYAML's default limit is 3 MB; every file the scanner accepts should parse.
+        options.setCodePointLimit(CODE_POINT_LIMIT);
+        options.setProcessComments(processComments);
+        return options;
+    }
 
     @Override
     public boolean supports(Path path) {
@@ -42,23 +55,92 @@ public final class YamlParser implements DocumentParser {
 
     @Override
     public ExtractionModel parse(Path path) throws IOException {
-        List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
-        JsonNode root = mapper.readTree(String.join("\n", lines));
+        TextDecoder.Decoded decoded = TextDecoder.read(path);
+        List<String> limitations = new ArrayList<>(PlainTextParser.limitations(decoded));
+        String text = replaceForbidden(decoded.text(), limitations);
 
-        List<TextFragment> fragments = new ArrayList<>(JsonNodeTextExtractor.extract(root));
-        extractCommentLines(lines, fragments);
-        return new ExtractionModel(path, DocumentFormat.YAML, fragments, List.of());
-    }
-
-    private void extractCommentLines(List<String> lines, List<TextFragment> out) {
-        for (int i = 0; i < lines.size(); i++) {
-            String trimmed = lines.get(i).stripLeading();
-            if (trimmed.startsWith("#")) {
-                String text = trimmed.substring(1).strip();
-                if (!text.isEmpty()) {
-                    out.add(new TextFragment(text, Channel.COMMENT, SourceLocation.line(i), VisibilityAttributes.builder().build()));
-                }
+        List<JsonNode> documents = new ArrayList<>();
+        try (MappingIterator<JsonNode> it = mapper.readerFor(JsonNode.class).readValues(text)) {
+            while (it.hasNextValue()) {
+                documents.add(it.nextValue());
             }
         }
+        List<TextFragment> fragments = new ArrayList<>();
+        for (int i = 0; i < documents.size(); i++) {
+            fragments.addAll(JsonNodeTextExtractor.extract(documents.get(i), documents.size() > 1 ? "Document " + (i + 1) + ", $" : "$"));
+        }
+        extractComments(text, fragments, limitations);
+        return new ExtractionModel(path, DocumentFormat.YAML, fragments, limitations);
+    }
+
+    /** Replaces the characters SnakeYAML refuses (its StreamReader.isPrintable) with spaces, and says so. */
+    static String replaceForbidden(String text, List<String> limitations) {
+        StringBuilder out = null;
+        int count = 0;
+        int firstCodePoint = 0;
+        int firstLine = 0;
+        int line = 1;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            int width = Character.charCount(cp);
+            if (!allowed(cp)) {
+                if (out == null) {
+                    out = new StringBuilder(text.length()).append(text, 0, i);
+                    firstCodePoint = cp;
+                    firstLine = line;
+                }
+                count++;
+                out.append(' ');
+            } else if (out != null) {
+                out.appendCodePoint(cp);
+            }
+            if (cp == '\n') {
+                line++;
+            }
+            i += width;
+        }
+        if (out == null) {
+            return text;
+        }
+        limitations.add("This file contains " + count + " character(s) YAML does not allow (the first, "
+            + String.format(Locale.ROOT, "U+%04X", firstCodePoint) + ", on line " + firstLine
+            + "). They were read as spaces so the rest of the file could be checked.");
+        return out.toString();
+    }
+
+    private static boolean allowed(int c) {
+        return c == 0x9 || c == 0xA || c == 0xD || (c >= 0x20 && c <= 0x7E) || c == 0x85
+            || (c >= 0xA0 && c <= 0xD7FF) || (c >= 0xE000 && c <= 0xFFFD) || (c >= 0x10000 && c <= 0x10FFFF);
+    }
+
+    private void extractComments(String text, List<TextFragment> out, List<String> limitations) {
+        List<TextFragment> comments = new ArrayList<>();
+        try {
+            for (Event event : new Yaml(loaderOptions(true)).parse(new StringReader(text))) {
+                if (event instanceof CommentEvent comment && !comment.getValue().isBlank()) {
+                    comments.add(new TextFragment(comment.getValue().strip(), Channel.COMMENT,
+                        SourceLocation.line(comment.getStartMark().getLine()), VisibilityAttributes.builder().build()));
+                }
+            }
+        } catch (RuntimeException e) {
+            // Jackson parsed the values, but SnakeYAML's comment handling has edge cases of its own.
+            comments = wholeLineComments(text);
+            limitations.add("The comments in this file could not all be located, so only whole-line comments "
+                + "were checked; a comment after a value on the same line may have been missed.");
+        }
+        out.addAll(comments);
+    }
+
+    private static List<TextFragment> wholeLineComments(String text) {
+        List<TextFragment> comments = new ArrayList<>();
+        List<String> lines = text.lines().toList();
+        for (int i = 0; i < lines.size(); i++) {
+            String trimmed = lines.get(i).stripLeading();
+            if (trimmed.startsWith("#") && !trimmed.substring(1).isBlank()) {
+                comments.add(new TextFragment(trimmed.substring(1).strip(), Channel.COMMENT, SourceLocation.line(i),
+                    VisibilityAttributes.builder().build()));
+            }
+        }
+        return comments;
     }
 }

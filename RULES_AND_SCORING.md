@@ -74,9 +74,9 @@ Every rule has a `channels` list — `["*"]` for "every channel", or a subset li
 
 | Channel | What it is |
 |---|---|
-| `BODY` | Ordinary document text. For docx this includes tables, text boxes and content controls |
+| `BODY` | Ordinary document text. For docx this includes tables, text boxes and content controls; for JSON and YAML, keys as well as string values, in every YAML document of a file |
 | `HEADER_FOOTER` | Page headers/footers (docx) |
-| `COMMENT` | Review comments (docx), PDF annotations (sticky notes, highlights' notes and their subjects), or YAML `#`/XML `<!-- -->` comments |
+| `COMMENT` | Review comments (docx), PDF annotations (sticky notes, highlights' notes and their subjects), or YAML `#` comments (whole-line or after a value) and XML `<!-- -->` comments |
 | `TRACKED_CHANGE` | Tracked-change insertions/deletions (docx) — a deletion is still physically in the file until accepted |
 | `FOOTNOTE` | Footnote and endnote text (docx) |
 | `METADATA` | Document properties/custom properties (docx, PDF), and PDF XMP metadata. Left out because software writes them and they are long enough to trip STRUCT-006A on ordinary files: the names of the programs that made a PDF (`Creator`, `Producer`, pdfTeX's `PTEX.*`, XMP `CreatorTool`), and XMP identifiers, dates and edit history |
@@ -129,6 +129,7 @@ run again over the joined shadow text of each **block**:
 - **docx**: the runs of one paragraph, joined with nothing between them. Tracked insertions are
   joined in place, as the accepted document would read; deletions are joined separately
 - **PDF**: all text on one page, in content-stream order, with a space at line wraps
+- **XML**: the text of an element whose text is split by inline elements (`<p>ignore <b>all</b> previous</p>`), with a space wherever the source had whitespace
 
 Only matches that cross a fragment boundary are reported, so nothing is counted twice. The finding
 is attributed to whichever spanned fragment already carries the most signals, which keeps combos
