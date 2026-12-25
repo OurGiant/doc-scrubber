@@ -22,7 +22,9 @@ import org.apache.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import org.apache.pdfbox.pdmodel.graphics.state.RenderingMode;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationText;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 
 import java.awt.Color;
@@ -348,6 +350,52 @@ public final class FixtureBuilder {
                 cs.showText(hiddenText);
                 cs.endText();
             }
+            doc.save(target.toFile());
+        }
+    }
+
+    /** Visible line of text plus a second line drawn with fill opacity 0 (an ExtGState {@code ca} of 0). */
+    public static void pdfWithTransparentText(Path target, String visibleText, String hiddenText) throws IOException {
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.LETTER);
+            doc.addPage(page);
+            PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(font, 12);
+                cs.newLineAtOffset(72, 700);
+                cs.showText(visibleText);
+                cs.endText();
+
+                PDExtendedGraphicsState clear = new PDExtendedGraphicsState();
+                clear.setNonStrokingAlphaConstant(0f);
+                cs.setGraphicsStateParameters(clear);
+                cs.beginText();
+                cs.setFont(font, 12);
+                cs.newLineAtOffset(72, 680);
+                cs.showText(hiddenText);
+                cs.endText();
+            }
+            doc.save(target.toFile());
+        }
+    }
+
+    /** Visible body text plus a sticky-note annotation whose note is {@code noteText}. */
+    public static void pdfWithAnnotation(Path target, String bodyText, String noteText) throws IOException {
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.LETTER);
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                cs.newLineAtOffset(72, 700);
+                cs.showText(bodyText);
+                cs.endText();
+            }
+            PDAnnotationText note = new PDAnnotationText();
+            note.setRectangle(new PDRectangle(72, 600, 20, 20));
+            note.setContents(noteText);
+            page.getAnnotations().add(note);
             doc.save(target.toFile());
         }
     }

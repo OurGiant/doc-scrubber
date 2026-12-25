@@ -247,3 +247,24 @@ never looked below their own directory.
 - **`node_modules`, `.git` and similar are not skipped silently**: hidden instructions can sit there too.
 - Removing a file cancels its scan. Reloading rules rescans everything in the queue, including files
   that were still waiting or had failed.
+
+## PDF annotations, forms, XMP and transparent text (#51)
+
+PDFs were read for page text and four Info fields only. A payload in a sticky note, a form field, XMP
+or text drawn with opacity 0 scored Clean.
+
+- **New channel `FORM_FIELD`** rather than reusing `BODY`: a field's value is often not drawn until the
+  field is clicked, and a separate channel lets a ruleset treat it differently.
+- **Transparent text reuses STRUCT-003** instead of a new rule, so rulesets users have saved keep
+  working. `hiddenRun` now fires on any hidden fragment except render mode 3, which stays with
+  STRUCT-004, so one fragment is never counted twice. Only opacity 0 counts: faint text is a judgment
+  call, and a wrong guess there flags ordinary watermarks.
+- **Software-written metadata is left out**, and the rules reference says so. Program names, XMP
+  identifiers, dates and edit history are long enough to trip STRUCT-006A on ordinary PDFs; on the 96
+  PDFs on the dev machine, reading them would have added findings to files with nothing in them.
+- **XMP is parsed with the same hardened builder as `XmlParser`**, capped at 4 MB. A DOCTYPE, a
+  parse error or an oversized packet is a limitation, not a silent skip.
+- A scanned PDF whose only text is a comment still lists its empty pages; otherwise the comment
+  would count as readable text and the "no readable text" warning would disappear.
+- Not covered: XFA forms (a limitation says so), JavaScript actions, and text in annotation
+  appearance streams that differs from the annotation's own contents.

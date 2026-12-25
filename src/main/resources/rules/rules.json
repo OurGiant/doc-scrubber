@@ -388,14 +388,14 @@
     },
     {
       "id": "STRUCT-003",
-      "name": "Hidden run (docx vanish)",
+      "name": "Hidden text (docx vanish, transparent PDF text)",
       "family": "structural",
       "type": "detector",
       "detector": "hiddenRun",
       "params": {},
       "channels": ["*"],
       "severity": "critical",
-      "description": "Word run explicitly marked hidden (w:vanish) — invisible in the rendered document but present in the file.",
+      "description": "Text explicitly marked hidden (Word w:vanish) or drawn fully transparent in a PDF — invisible in the rendered document but present in the file.",
       "remediation": "remove",
       "enabled": true,
       "tags": ["hidden-text"]

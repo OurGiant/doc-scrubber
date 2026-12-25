@@ -76,12 +76,13 @@ Every rule has a `channels` list — `["*"]` for "every channel", or a subset li
 |---|---|
 | `BODY` | Ordinary document text. For docx this includes tables, text boxes and content controls |
 | `HEADER_FOOTER` | Page headers/footers (docx) |
-| `COMMENT` | Review comments (docx), or YAML `#`/XML `<!-- -->` comments |
+| `COMMENT` | Review comments (docx), PDF annotations (sticky notes, highlights' notes and their subjects), or YAML `#`/XML `<!-- -->` comments |
 | `TRACKED_CHANGE` | Tracked-change insertions/deletions (docx) — a deletion is still physically in the file until accepted |
 | `FOOTNOTE` | Footnote and endnote text (docx) |
-| `METADATA` | Document properties/custom properties (docx, PDF) |
+| `METADATA` | Document properties/custom properties (docx, PDF), and PDF XMP metadata. Left out because software writes them and they are long enough to trip STRUCT-006A on ordinary files: the names of the programs that made a PDF (`Creator`, `Producer`, pdfTeX's `PTEX.*`, XMP `CreatorTool`), and XMP identifiers, dates and edit history |
 | `ALT_TEXT` | Image/object alt-text and title (docx) |
-| `HYPERLINK_TARGET` | The URL a hyperlink run points to, not its visible label (docx) |
+| `HYPERLINK_TARGET` | The URL a hyperlink run (docx) or link annotation (PDF) points to, not its visible label |
+| `FORM_FIELD` | PDF form field values, tooltips and drop-down choices. XFA forms are not read; a limitation says so |
 | `EMBEDDED_OBJECT` | Synthetic fragments the parser creates only when an embedded object's raw stream trips a structural signal (STRUCT-008A/008B below) — not one fragment per embedded object. Text content inside embedded objects is otherwise not scanned; see §4's note on embedded-object counting |
 
 Channels matter because they're where the STRUCT-006A/006B rules (§3) and the "channel readers
@@ -181,7 +182,7 @@ separate, higher threshold than metadata).
 |---|---|---|---|---|
 | STRUCT-001 | `lowContrastText` | critical | `*` | Font/background color nearly identical (white-on-white), 8+ chars. For docx, both colors are resolved through styles, shading, highlighting, table cells and text box fills; where the background can't be determined the text is not judged and a limitation says so |
 | STRUCT-002 | `tinyFont` | high | `*` | Font size under 2.0pt |
-| STRUCT-003 | `hiddenRun` | critical | `*` | docx `w:vanish` hidden flag, set directly or by a style; also tracked deletions |
+| STRUCT-003 | `hiddenRun` | critical | `*` | docx `w:vanish` hidden flag, set directly or by a style; also tracked deletions. PDF text drawn fully transparent (opacity 0 for the parts its render mode paints) |
 | STRUCT-004 | `invisibleRenderMode` | critical | `*` | PDF text render mode 3 (neither fill nor stroke) |
 | STRUCT-005 | `offPageText` | high | `*` | PDF text positioned outside the page's crop box |
 | STRUCT-006A | `suspiciousChannel` | medium | `metadata` | 40+ chars of prose in document properties |

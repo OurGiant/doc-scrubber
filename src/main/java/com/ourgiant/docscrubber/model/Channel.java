@@ -10,5 +10,6 @@ public enum Channel {
     METADATA,
     ALT_TEXT,
     HYPERLINK_TARGET,
+    FORM_FIELD,
     EMBEDDED_OBJECT
 }
