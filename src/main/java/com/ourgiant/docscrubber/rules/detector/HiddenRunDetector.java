@@ -6,7 +6,7 @@ import com.ourgiant.docscrubber.model.VisibilityAttributes;
 
 import java.util.Map;
 
-/** Fires on an explicit hidden flag from a format with no PDF-style render mode (docx {@code w:vanish}). Discriminated from {@link InvisibleRenderModeDetector} by render mode so the two never double-count the same fragment. */
+/** Fires on an explicit hidden flag: docx {@code w:vanish}, or fully transparent PDF text. Text in PDF render mode 3 is left to {@link InvisibleRenderModeDetector} so the two never double-count the same fragment. */
 public final class HiddenRunDetector implements Detector {
 
     @Override
@@ -17,6 +17,6 @@ public final class HiddenRunDetector implements Detector {
     @Override
     public boolean evaluate(TextFragment fragment, Map<String, Object> params) {
         VisibilityAttributes v = fragment.getVisibility();
-        return v.isHidden() && v.getRenderMode() == RenderMode.UNKNOWN;
+        return v.isHidden() && v.getRenderMode() != RenderMode.INVISIBLE;
     }
 }

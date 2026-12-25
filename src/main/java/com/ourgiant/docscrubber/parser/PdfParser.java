@@ -16,7 +16,6 @@ import org.apache.pdfbox.contentstream.operator.color.SetNonStrokingDeviceCMYKCo
 import org.apache.pdfbox.contentstream.operator.color.SetNonStrokingDeviceGrayColor;
 import org.apache.pdfbox.contentstream.operator.color.SetNonStrokingDeviceRGBColor;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.apache.pdfbox.pdmodel.PDDocumentNameDictionary;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
@@ -55,6 +54,8 @@ import java.util.Map;
  *       cost of missing text hidden against a non-white or image background.</li>
  *   <li>Render mode 3 ("invisible", PDF spec Tr operator) is treated as unambiguously hidden —
  *       this is not a guess, it is what the operator means.</li>
+ *   <li>Text whose fill (or, for outlined text, stroke) opacity is 0 is hidden too: like render
+ *       mode 3, that is what the drawing instructions say, not a guess about the page.</li>
  *   <li>Overlap detection (text hidden beneath a later-painted image or shape) is not implemented
  *       here; see {@code OverlappedTextDetector} for why, and that limitation is surfaced on the
  *       {@link ExtractionModel}.</li>
@@ -67,6 +68,9 @@ public final class PdfParser implements DocumentParser {
     private static final Logger logger = LoggerFactory.getLogger(PdfParser.class);
 
     private static final int MAX_LISTED_PAGE_RANGES = 20;
+
+    /** Opacity at or below this is treated as fully transparent; it absorbs rounding in a written 0. */
+    static final double TRANSPARENT_ALPHA = 0.002;
 
     private static final List<String> LIMITATIONS = List.of(
         "PDF background color is assumed white for contrast analysis; text hidden against a "
@@ -83,11 +87,12 @@ public final class PdfParser implements DocumentParser {
     @Override
     public ExtractionModel parse(Path path) throws IOException {
         List<TextFragment> fragments = new ArrayList<>();
+        List<String> limitations = new ArrayList<>(LIMITATIONS);
         int embeddedObjectCount;
         int pageCount;
         BitSet pagesWithText;
         try (PDDocument document = Loader.loadPDF(path.toFile())) {
-            extractMetadata(document, fragments);
+            new PdfSideChannels(fragments, limitations).extractAll(document);
 
             VisibilityAwareStripper stripper = new VisibilityAwareStripper(fragments);
             stripper.setSortByPosition(true);
@@ -102,9 +107,10 @@ public final class PdfParser implements DocumentParser {
             inspectEmbeddedFiles(embeddedFiles, fragments);
         }
 
-        List<String> limitations = new ArrayList<>(LIMITATIONS);
-        // If no page has text, DocumentScanner says so for the document as a whole.
-        if (!pagesWithText.isEmpty() && pagesWithText.cardinality() < pageCount) {
+        // If no page has text, DocumentScanner says so for the document as a whole, unless an
+        // annotation's comment counts as readable text; then the empty pages are listed here instead.
+        boolean hasComment = fragments.stream().anyMatch(f -> f.getChannel() == Channel.COMMENT);
+        if ((!pagesWithText.isEmpty() || hasComment) && pagesWithText.cardinality() < pageCount) {
             limitations.add("No readable text was found on page(s) " + describeMissing(pagesWithText, pageCount)
                 + ". Unless blank, they are probably scans or images, and their content was not checked.");
         }
@@ -165,24 +171,6 @@ public final class PdfParser implements DocumentParser {
         }
     }
 
-    private void extractMetadata(PDDocument document, List<TextFragment> out) {
-        PDDocumentInformation info = document.getDocumentInformation();
-        if (info == null) {
-            return;
-        }
-        addMetadata("Title", info.getTitle(), out);
-        addMetadata("Author", info.getAuthor(), out);
-        addMetadata("Subject", info.getSubject(), out);
-        addMetadata("Keywords", info.getKeywords(), out);
-    }
-
-    private void addMetadata(String fieldName, String value, List<TextFragment> out) {
-        if (value != null && !value.isBlank()) {
-            out.add(new TextFragment(value, Channel.METADATA, SourceLocation.field(fieldName),
-                VisibilityAttributes.builder().build()));
-        }
-    }
-
     /** Groups consecutive same-style, same-line characters into fragments so regex rules can match phrases, not single glyphs. */
     private static final class VisibilityAwareStripper extends PDFTextStripper {
 
@@ -239,7 +227,8 @@ public final class PdfParser implements DocumentParser {
 
             RenderingMode mode = getGraphicsState().getTextState().getRenderingMode();
             RenderMode renderMode = RenderMode.fromPdfTr(renderingModeToTr(mode));
-            boolean hidden = renderMode == RenderMode.INVISIBLE;
+            boolean transparent = isTransparent(mode);
+            boolean hidden = renderMode == RenderMode.INVISIBLE || transparent;
             Color color = resolveColor();
             float fontSize = text.getFontSizeInPt();
             float x = text.getXDirAdj();
@@ -247,7 +236,7 @@ public final class PdfParser implements DocumentParser {
             boolean onPage = x >= -1f && x <= pageWidth + 1f && y >= -1f && y <= pageHeight + 1f;
 
             int page = getCurrentPageNo() - 1;
-            String signature = page + "|" + renderMode + "|" + color.getRGB() + "|" + Math.round(fontSize * 2) + "|" + onPage;
+            String signature = page + "|" + renderMode + "|" + color.getRGB() + "|" + Math.round(fontSize * 2) + "|" + onPage + "|" + transparent;
 
             boolean sameLine = pendingSignature != null && Math.abs(y - lastY) <= Math.max(2f, fontSize * 0.5f);
             boolean wordGap = x - lastEndX > fontSize * 0.25f;
@@ -279,6 +268,20 @@ public final class PdfParser implements DocumentParser {
             }
             lastEndX = x + text.getWidthDirAdj();
             lastY = y;
+        }
+
+        /** True if every part of the glyph this mode paints (fill, outline, or both) is fully transparent. */
+        private boolean isTransparent(RenderingMode mode) {
+            double fillAlpha = getGraphicsState().getNonStrokeAlphaConstant();
+            double strokeAlpha = getGraphicsState().getAlphaConstant();
+            boolean fillClear = fillAlpha <= TRANSPARENT_ALPHA;
+            boolean strokeClear = strokeAlpha <= TRANSPARENT_ALPHA;
+            return switch (mode) {
+                case FILL, FILL_CLIP -> fillClear;
+                case STROKE, STROKE_CLIP -> strokeClear;
+                case FILL_STROKE, FILL_STROKE_CLIP -> fillClear && strokeClear;
+                case NEITHER, NEITHER_CLIP -> false; // already hidden as render mode 3
+            };
         }
 
         private Color resolveColor() {

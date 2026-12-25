@@ -55,7 +55,7 @@ public final class XmlParser implements DocumentParser {
     }
 
     /** OWASP-recommended XXE-hardening recipe: reject DOCTYPE outright (blocks XXE and entity-expansion attacks in one step) and disable external entity/DTD resolution as defense in depth. */
-    private DocumentBuilder newHardenedDocumentBuilder() throws ParserConfigurationException {
+    static DocumentBuilder newHardenedDocumentBuilder() throws ParserConfigurationException {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
