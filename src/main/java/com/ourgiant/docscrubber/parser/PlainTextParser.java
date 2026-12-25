@@ -8,8 +8,6 @@ import com.ourgiant.docscrubber.model.TextFragment;
 import com.ourgiant.docscrubber.model.VisibilityAttributes;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,7 +38,8 @@ public final class PlainTextParser implements DocumentParser {
         String ext = extension(path);
         DocumentFormat format = (ext.equals("md") || ext.equals("markdown")) ? DocumentFormat.MARKDOWN : DocumentFormat.PLAIN_TEXT;
 
-        List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+        TextDecoder.Decoded decoded = TextDecoder.read(path);
+        List<String> lines = decoded.text().lines().toList();
         List<TextFragment> fragments = new ArrayList<>();
 
         StringBuilder buffer = new StringBuilder();
@@ -61,7 +60,11 @@ public final class PlainTextParser implements DocumentParser {
         }
         flushParagraph(fragments, buffer, paragraphStartLine);
 
-        return new ExtractionModel(path, format, fragments, List.of());
+        return new ExtractionModel(path, format, fragments, limitations(decoded));
+    }
+
+    static List<String> limitations(TextDecoder.Decoded decoded) {
+        return decoded.limitation() == null ? List.of() : List.of(decoded.limitation());
     }
 
     private void flushParagraph(List<TextFragment> fragments, StringBuilder buffer, int startLine) {

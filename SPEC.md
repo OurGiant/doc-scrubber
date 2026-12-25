@@ -268,3 +268,26 @@ or text drawn with opacity 0 scored Clean.
   would count as readable text and the "no readable text" warning would disappear.
 - Not covered: XFA forms (a limitation says so), JavaScript actions, and text in annotation
   appearance streams that differs from the annotation's own contents.
+
+## Text encodings, YAML, JSON keys and XML mixed content (#55)
+
+Latin-1 and UTF-16 text files failed to scan, one stray control character failed a whole YAML file,
+and a payload in a second YAML document, an inline YAML comment, a JSON key or XML text split by an
+inline tag scored Clean.
+
+- **Encoding**: a byte-order mark decides and is removed; then BOM-less UTF-16 by its zero bytes;
+  then UTF-8; then mostly-valid UTF-8 with the broken bytes replaced; otherwise Windows-1252. Each
+  guess or replacement is a limitation. Removing the UTF-8 mark also fixes a false positive: it read
+  as a zero-width character, so an ordinary Notepad file scored Low Risk.
+- **Forbidden YAML characters are read as spaces**, with a limitation naming the first one and its
+  line. The file that prompted this had a `←` mangled into U+0090 in a comment; failing the scan
+  over it checked nothing at all.
+- **YAML comments come from SnakeYAML's comment events**, not a `#` search, so a `#` in a quoted
+  value is not a comment. Its comment mode rejects a few valid files (comments right after a
+  `--- !tag` line); those fall back to whole-line comments, with a limitation.
+- **SnakeYAML's 3 MB limit is raised** to the scanner's file size limit, so every accepted file parses.
+- **XML mixed content is one block for the joined pass**, like a docx paragraph. Attributes and
+  comments inside it are listed after the block, because a block's fragments must be consecutive.
+- A file whose bytes don't match its XML encoding declaration is decoded as above instead of failing.
+- Checked against about 1,700 real text, Markdown, JSON, YAML and XML files: the only score changes
+  were the intended ones. Files whose only text was JSON keys no longer say they have no readable text.

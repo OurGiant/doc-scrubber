@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Extracts every string value in a .json file as a {@link com.ourgiant.docscrubber.model.Channel#BODY}
- * fragment. There is no hidden-text or comment concept in JSON, so every fragment gets the same
+ * Extracts every string value and object key in a .json file as a
+ * {@link com.ourgiant.docscrubber.model.Channel#BODY} fragment. There is no hidden-text or comment concept in JSON, so every fragment gets the same
  * neutral visibility (structural detectors will simply never fire on these documents) — the same
  * pattern {@link PlainTextParser} uses for the same reason.
  */
@@ -28,8 +28,9 @@ public final class JsonParser implements DocumentParser {
 
     @Override
     public ExtractionModel parse(Path path) throws IOException {
-        JsonNode root = mapper.readTree(path.toFile());
-        List<TextFragment> fragments = JsonNodeTextExtractor.extract(root);
-        return new ExtractionModel(path, DocumentFormat.JSON, fragments, List.of());
+        TextDecoder.Decoded decoded = TextDecoder.read(path);
+        JsonNode root = mapper.readTree(decoded.text());
+        List<TextFragment> fragments = JsonNodeTextExtractor.extract(root, "$");
+        return new ExtractionModel(path, DocumentFormat.JSON, fragments, PlainTextParser.limitations(decoded));
     }
 }
