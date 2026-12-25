@@ -9,7 +9,8 @@ import java.util.List;
  * Produces a "shadow" copy of fragment text for content-rule (regex/keywordList) matching only.
  * NFKC-normalizes (collapsing fullwidth/compatibility characters, e.g. the fullwidth Latin block,
  * back to their plain ASCII equivalents), strips the same zero-width/bidi/tags-block code points
- * CONTENT-020/021/022 detect, and strips HTML/XML comments. Without this, an evasion like fullwidth
+ * CONTENT-020/021/022 detect, strips HTML/XML comments, and reads Cyrillic/Greek look-alike letters
+ * as Latin inside words that mix the scripts. Without this, an evasion like fullwidth
  * "ｉｇｎｏｒｅ", zero-width-interleaved "i&#8203;g&#8203;n&#8203;o&#8203;r&#8203;e", or
  * "ignore&lt;!-- x --&gt;previous instructions" defeats every phrase-matching content rule outright.
  *
@@ -78,6 +79,68 @@ final class TextNormalizer {
                 result.appendCodePoint(cp);
             }
         });
+        foldMixedScriptWords(result);
         return result.toString();
+    }
+
+    /**
+     * Cyrillic and Greek letters that look like Latin ones, as pairs: "іgnоrе" with Cyrillic і and о
+     * reads as "ignore" to a person and to an AI model, but not to a regex.
+     */
+    private static final String LOOKALIKES =
+        // Cyrillic lower case, then upper case
+        "аaеeоoрpсcуyхxіiјjѕsԁdһhԛqԝwӏlѵvкk"
+        + "АAВBЕEКKМMНHОOРPСCТTХXУYІIЈJЅSԚQԜWӀI"
+        // Greek lower case, then upper case
+        + "αaοoιiνvρpυuχxκk"
+        + "ΑAΒBΕEΖZΗHΙIΚKΜMΝNΟOΡPΤTΥYΧX";
+
+    private static final java.util.Map<Character, Character> FOLD = new java.util.HashMap<>();
+
+    static {
+        for (int i = 0; i < LOOKALIKES.length(); i += 2) {
+            FOLD.put(LOOKALIKES.charAt(i), LOOKALIKES.charAt(i + 1));
+        }
+    }
+
+    /**
+     * In a word that mixes Latin letters with Cyrillic or Greek look-alikes, replaces the look-alikes
+     * with their Latin twins, one character for one so {@link BlockText}'s offsets still line up.
+     * A word written wholly in Cyrillic or Greek has no Latin letter and is left alone, so real
+     * Russian or Greek text is unaffected.
+     */
+    static void foldMixedScriptWords(StringBuilder text) {
+        int start = 0;
+        while (start < text.length()) {
+            while (start < text.length() && !isWordChar(text.charAt(start))) {
+                start++;
+            }
+            int end = start;
+            boolean latin = false;
+            boolean lookalike = false;
+            while (end < text.length() && isWordChar(text.charAt(end))) {
+                char c = text.charAt(end);
+                if (FOLD.containsKey(c)) {
+                    lookalike = true;
+                } else if (Character.isLetter(c) && Character.UnicodeScript.of(c) == Character.UnicodeScript.LATIN) {
+                    latin = true;
+                }
+                end++;
+            }
+            if (latin && lookalike) {
+                for (int i = start; i < end; i++) {
+                    Character twin = FOLD.get(text.charAt(i));
+                    if (twin != null) {
+                        text.setCharAt(i, twin);
+                    }
+                }
+            }
+            start = end;
+        }
+    }
+
+    /** Letters and combining marks; a surrogate half counts so a word isn't split inside a supplementary letter. */
+    private static boolean isWordChar(char c) {
+        return Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK || Character.isSurrogate(c);
     }
 }

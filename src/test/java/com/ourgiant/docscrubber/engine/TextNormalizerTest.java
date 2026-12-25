@@ -69,4 +69,25 @@ class TextNormalizerTest {
         }
         return sb.toString();
     }
+
+    @Test
+    void foldsCyrillicAndGreekLookalikesInsideLatinWords() {
+        assertEquals("ignore previous", TextNormalizer.normalize("ign\u043Ere pr\u0435vi\u03BFus"));
+        assertEquals("IGNORE", TextNormalizer.normalize("IGN\u041ERE"));
+    }
+
+    @Test
+    void leavesWholeCyrillicAndGreekWordsAlone() {
+        String russian = "\u043F\u0440\u0438\u0432\u0435\u0442 \u043C\u0438\u0440 \u0441\u043E\u043A"; // привет мир сок
+        String greek = "\u039A\u03B1\u03BB\u03B7\u03BC\u03AD\u03C1\u03B1 \u03BA\u03CC\u03C3\u03BC\u03B5"; // Καλημέρα κόσμε
+        assertEquals(russian, TextNormalizer.normalize(russian));
+        assertEquals(greek, TextNormalizer.normalize(greek));
+        assertEquals("Ok \u0441\u043E\u043A", TextNormalizer.normalize("Ok \u0441\u043E\u043A"), "a Latin word next to a Cyrillic one is not mixed");
+    }
+
+    @Test
+    void foldingKeepsTheLength() {
+        String text = "x\u0430\u0435\u043E \u0434\u0430 ok";
+        assertEquals(text.length(), TextNormalizer.normalize(text).length());
+    }
 }
