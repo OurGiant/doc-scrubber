@@ -301,7 +301,7 @@ public final class RulesEngine {
         for (int i = 0, cp; i < text.length(); i += Character.charCount(cp)) {
             cp = text.codePointAt(i);
             for (UnicodeRanges.Range range : ranges) {
-                if (range.contains(cp)) {
+                if (range.contains(cp) && !Joiners.isLegitimate(text, i, cp)) {
                     return true;
                 }
             }

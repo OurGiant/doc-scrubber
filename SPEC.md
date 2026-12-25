@@ -291,3 +291,21 @@ inline tag scored Clean.
 - A file whose bytes don't match its XML encoding declaration is decoded as above instead of failing.
 - Checked against about 1,700 real text, Markdown, JSON, YAML and XML files: the only score changes
   were the intended ones. Files whose only text was JSON keys no longer say they have no readable text.
+
+## False positives from joiners (#54)
+
+An emoji built with a zero-width joiner (👩‍💻) scored Low Risk, and so would any Persian or Hindi
+document, where joiners and non-joiners sit inside ordinary words. `unicodeClass` rules now skip a
+joiner between two emoji; a joiner or non-joiner after a letter of a joining script, followed by
+the same script or the end of the word (Malayalam and Kannada end words with one); and a zero-width
+space between letters of Thai, Lao, Khmer or Myanmar, which mark word breaks with it.
+
+- **Still flagged**: joiners after Latin letters or punctuation, at the start of text, between
+  different scripts, or in a run. Word joiners and byte-order marks are never exempt.
+- On about 1,700 real files, 18 translation and metadata files (Persian, Malayalam, Kannada,
+  Assamese, emoji) went from Low Risk or Suspicious to Clean. Two keep one finding each, a doubled
+  non-joiner and one after an Arabic comma: probably slips, but that is also what smuggling looks like.
+- **In the engine, not `rules.json`**: a range rule can't express "only between two emoji". It
+  applies to custom `unicodeClass` rules too, which is what a rule listing U+200D would want.
+- The other two cases in the issue were already fixed: the UTF-8 byte-order mark by #55, and base64
+  on unpunctuated prose by the 1.5.0 rewrite of CONTENT-014.
