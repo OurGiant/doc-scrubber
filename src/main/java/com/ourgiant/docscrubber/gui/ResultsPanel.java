@@ -194,6 +194,7 @@ final class ResultsPanel extends JPanel {
             case JSON -> "JSON";
             case YAML -> "YAML";
             case XML -> "XML";
+            case HTML -> "HTML";
         };
     }
 

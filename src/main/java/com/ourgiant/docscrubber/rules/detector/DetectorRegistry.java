@@ -13,6 +13,7 @@ public final class DetectorRegistry {
         register(new LowContrastTextDetector());
         register(new TinyFontDetector());
         register(new HiddenRunDetector());
+        register(new StyleHiddenTextDetector());
         register(new InvisibleRenderModeDetector());
         register(new OffPageTextDetector());
         register(new SuspiciousChannelDetector());

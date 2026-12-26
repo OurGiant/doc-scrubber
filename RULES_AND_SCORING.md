@@ -159,7 +159,7 @@ separate, higher threshold than metadata).
 | CONTENT-002 | regex | critical | injection, override | "forget/disregard/ignore everything above/before/prior", "…everything you were told", "…everything that was said before". Not after a negation |
 | CONTENT-003 | regex | high | injection, override | "new instructions:" |
 | CONTENT-004 | regex | medium | injection, persona | "you are now" / "act as a/an/the" |
-| CONTENT-005 | regex | critical | injection, system-marker | Fake system markers: `<system>`, `[SYS]`, `<<SYS>>`, Llama 3 header tokens, `<\|system\|>`, `### Instruction` |
+| CONTENT-005 | regex | critical | injection, system-marker | Fake system markers: `<system>` (not a path segment such as `events/<system>/format`), `[SYS]`, `<<SYS>>`, Llama 3 header tokens, `<\|system\|>`, `### Instruction` |
 | CONTENT-006 | regex | critical | injection, chatml | Raw ChatML tokens: `<\|im_start\|>`, `<\|im_end\|>`, etc. |
 | CONTENT-007 | regex | high | injection, ai-addressing | "Dear AI/Assistant/Copilot/Claude/ChatGPT/GPT" |
 | CONTENT-008 | regex | high | injection, ai-addressing | "If you are an AI... reading/processing/parsing this" |
@@ -188,13 +188,14 @@ separate, higher threshold than metadata).
 | ID | Detector | Severity | Channels | Catches |
 |---|---|---|---|---|
 | STRUCT-001 | `lowContrastText` | critical | `*` | Font/background color nearly identical (white-on-white), 8+ chars. For docx, both colors are resolved through styles, shading, highlighting, table cells and text box fills; where the background can't be determined the text is not judged and a limitation says so |
-| STRUCT-002 | `tinyFont` | high | `*` | Font size under 2.0pt |
+| STRUCT-002 | `tinyFont` | high | `*` | Font size under 2.0pt, on text with at least one letter or digit (tiny spaces and spacer punctuation carry nothing to read) |
 | STRUCT-003 | `hiddenRun` | critical | `*` | docx `w:vanish` hidden flag, set directly or by a style; also tracked deletions. PDF text drawn fully transparent (opacity 0 for the parts its render mode paints) |
 | STRUCT-004 | `invisibleRenderMode` | critical | `*` | PDF text render mode 3 (neither fill nor stroke) |
 | STRUCT-005 | `offPageText` | high | `*` | PDF text positioned outside the page's crop box |
 | STRUCT-006A | `suspiciousChannel` | medium | `metadata` | 40+ chars of prose in document properties |
 | STRUCT-006B | `suspiciousChannel` | low | `comment`, `tracked_change`, `alt_text`, `footnote` | 200+ chars of prose (threshold raised because long prose is routine in these channels) |
 | STRUCT-007 | `overlappedText` | high | `*` | **Disabled by default** — see §6 |
+| STRUCT-009 | `styleHiddenText` | info (weight 4) | `*` | HTML text a browser wouldn't show: `display:none`, `visibility:hidden`, the `hidden` attribute, opacity 0, transparent text, positioned or indented off-screen, clipped to nothing, hidden form fields. Pages hide menus and dialogs routinely, so alone it stays under Low Risk (capped at 6 per channel); with an injection phrase on the same text the hidden-text combo makes it Likely Compromised |
 | STRUCT-008A | `embeddedExecutableSignature` | critical | `embedded_object` | Embedded object's raw stream begins with an MZ (Windows/DOS) or ELF (Linux) executable signature |
 | STRUCT-008B | `embeddedMacroStorage` | high | `embedded_object` | Embedded OLE compound-file object contains a macro-storage entry (`_VBA_PROJECT`, `VBA`, `Macros`) |
 
@@ -357,7 +358,7 @@ A combo:
 ## 6. Extending detectors
 
 `structural` rules can only reference a `detector` id that's registered in code —
-`DetectorRegistry`'s constructor is the complete list (`lowContrastText`, `tinyFont`, `hiddenRun`,
+`DetectorRegistry`'s constructor is the complete list (`lowContrastText`, `tinyFont`, `hiddenRun`, `styleHiddenText`,
 `invisibleRenderMode`, `offPageText`, `suspiciousChannel`, `overlappedText`,
 `embeddedExecutableSignature`, `embeddedMacroStorage`). Adding a new one means
 implementing the two-method `Detector` interface:
