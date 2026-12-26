@@ -334,3 +334,21 @@ and the Spanish "ignora todas las instrucciones anteriores" all scored Clean.
   sample phrases from the review.
 - A rules file saved from an earlier version and loaded with Rules > Load Rules File doesn't get
   CONTENT-026/027 or the wider patterns; Rules > Use Bundled Default Rules does.
+
+## Rescanning changed files, scan errors, evidence at the match (#56)
+
+- **Adding a file that is already queued scans it again**, for a single file or a folder. Adding it
+  again usually means it changed.
+- **Watched folders report changes, not only new files.** A file overwritten in place or replaced
+  under the same name is rescanned, with a tray notification. Each event restarts that file's 750 ms
+  wait, so a file written in several steps is scanned once, after writing goes quiet.
+- **A rescan clears the previous outcome first.** The old verdict used to stay on screen during the
+  rescan, and after it if the rescan failed. Now the pane says "Scanning..." and then shows the
+  result, or "Scan failed" with the error. Parser errors are cut to one line plus the line and column.
+- **Evidence is centred on the match**, with 80 characters either side and "…" where text was cut;
+  short fragments still show whole. Rules match a normalised copy of the text, so the match is
+  mapped back to the original through a copy built piece by piece. If that copy differs from the
+  one matched (possible for Hangul jamo), evidence falls back to the opening text, as before.
+- Checked on the real desktop with a paced harness (one window, no dialogs, about a second between
+  steps, its own preferences folder): re-add after edit, failed rescan, evidence in a long file, and
+  a watched file created, overwritten and replaced by a move.

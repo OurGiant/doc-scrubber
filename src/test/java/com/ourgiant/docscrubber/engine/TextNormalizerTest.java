@@ -90,4 +90,29 @@ class TextNormalizerTest {
         String text = "x\u0430\u0435\u043E \u0434\u0430 ok";
         assertEquals(text.length(), TextNormalizer.normalize(text).length());
     }
+
+    @Test
+    void mappedShadowMatchesTheShadowAndPointsBackIntoTheOriginal() {
+        for (String text : java.util.List.of(
+                "plain ascii text",
+                "\uFF49\uFF47\uFF4E\uFF4F\uFF52\uFF45 x",
+                "a\u200Bb\u202Ec <!-- hidden --> d",
+                "e\u0301 caf\u00E9 \uFB01ne", // combining accent, precomposed, fi ligature
+                "emoji \uD83D\uDC69\u200D\uD83D\uDCBB ok",
+                "ign\u043Ere",
+                "unclosed <!-- comment")) {
+            TextNormalizer.Mapped mapped = TextNormalizer.shadowMapped(text);
+            assertEquals(TextNormalizer.shadow(text), mapped.text(), text);
+            assertEquals(mapped.text().length(), mapped.origin().length);
+            for (int i = 1; i < mapped.origin().length; i++) {
+                org.junit.jupiter.api.Assertions.assertTrue(mapped.origin()[i] >= mapped.origin()[i - 1], "offsets never go backwards");
+                org.junit.jupiter.api.Assertions.assertTrue(mapped.origin()[i] < text.length());
+            }
+        }
+        TextNormalizer.Mapped ligature = TextNormalizer.shadowMapped("x \uFB01ne");
+        assertEquals("x fine", ligature.text());
+        assertEquals(2, ligature.origin()[2]);
+        assertEquals(2, ligature.origin()[3]);
+        assertEquals(3, ligature.origin()[4]);
+    }
 }

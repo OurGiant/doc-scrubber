@@ -440,8 +440,13 @@ public final class MainWindow extends JFrame {
             queuePanel.refreshStatus();
             return;
         }
+        // Clear the last outcome: an old verdict shown during, or after a failed, rescan would describe a file that has changed.
         errors.remove(file);
+        results.remove(file);
         queuePanel.refreshStatus();
+        if (file.equals(selectedFile)) {
+            onSelectionChanged(file);
+        }
 
         cancelScan(file);
         SwingWorker<ScanResult, Void> scan = new SwingWorker<>() {
@@ -460,7 +465,7 @@ public final class MainWindow extends JFrame {
                     results.put(file, result);
                 } catch (Exception e) {
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    errors.put(file, cause.getMessage() != null ? cause.getMessage() : cause.toString());
+                    errors.put(file, describeError(cause));
                     logger.warn("Scan failed for {}", file, cause);
                 }
                 queuePanel.refreshStatus();
@@ -474,6 +479,22 @@ public final class MainWindow extends JFrame {
         };
         activeScans.put(file, scan);
         scanExecutor.execute(scan);
+    }
+
+    private static final java.util.regex.Pattern LINE_COLUMN = java.util.regex.Pattern.compile("line: (\\d+), column: (\\d+)");
+
+    /** One line for the list and results pane: parser messages often add a second "at [Source: ...]" line, of which only the position is useful. */
+    static String describeError(Throwable cause) {
+        String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
+        String[] lines = message.strip().split("\\R", 2);
+        String first = lines[0].strip();
+        if (lines.length > 1) {
+            java.util.regex.Matcher position = LINE_COLUMN.matcher(lines[1]);
+            if (position.find()) {
+                first += " (line " + position.group(1) + ", column " + position.group(2) + ")";
+            }
+        }
+        return first;
     }
 
     private void cancelScan(Path file) {
@@ -510,8 +531,13 @@ public final class MainWindow extends JFrame {
             return;
         }
         ScanResult result = results.get(file);
+        String error = errors.get(file);
         if (result != null) {
             resultsPanel.show(result);
+        } else if (error != null) {
+            resultsPanel.showMessage(file, "Scan failed", error, true);
+        } else if (queuePanel.files().contains(file)) {
+            resultsPanel.showMessage(file, "Scanning...", "The result will appear here when the scan finishes.", false);
         } else {
             resultsPanel.showEmptyState();
         }

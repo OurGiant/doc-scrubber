@@ -78,13 +78,30 @@ public final class RulesEngine {
         for (int i = 0; i < fragments.size(); i++) {
             TextFragment fragment = fragments.get(i);
             String shadowText = TextNormalizer.shadow(fragment.getText());
+            TextNormalizer.Mapped mapped = null;
             for (Rule rule : enabledRules) {
                 if (!appliesToChannel(rule, fragment.getChannel())) {
                     continue;
                 }
-                if (matches(rule, fragment, shadowText, compiledPatterns, unicodeRanges, matcher)) {
-                    findings.add(toFinding(rule, ruleSet, fragment, i, EvidenceUtil.prepare(fragment.getText())));
+                int[] span = match(rule, fragment, shadowText, compiledPatterns, unicodeRanges, matcher);
+                if (span == null) {
+                    continue;
                 }
+                int start = -1;
+                int end = -1;
+                if (span[2] == IN_ORIGINAL) {
+                    start = span[0];
+                    end = span[1];
+                } else if (span[2] == IN_SHADOW) {
+                    if (mapped == null) {
+                        mapped = TextNormalizer.shadowMapped(fragment.getText());
+                    }
+                    if (mapped.text().equals(shadowText) && span[0] < mapped.origin().length) {
+                        start = mapped.origin()[span[0]];
+                        end = span[1] > span[0] && span[1] - 1 < mapped.origin().length ? mapped.origin()[span[1] - 1] + 1 : start + 1;
+                    }
+                }
+                findings.add(toFinding(rule, ruleSet, fragment, i, EvidenceUtil.around(fragment.getText(), start, end)));
             }
         }
         evaluateBlocks(fragments, enabledRules, ruleSet, compiledPatterns, findings, matcher);
@@ -232,30 +249,37 @@ public final class RulesEngine {
         return rule.appliesToAllChannels() || rule.getChannels().stream().anyMatch(c -> c.equalsIgnoreCase(channel.name()));
     }
 
-    private boolean matches(Rule rule, TextFragment fragment, String shadowText, Map<String, Pattern> compiledPatterns,
+    /** Where a match's span is measured: in the shadow copy, in the original text, or nowhere (a detector). */
+    private static final int IN_SHADOW = 0;
+    private static final int IN_ORIGINAL = 1;
+    private static final int NO_SPAN = 2;
+
+    /** The first match as {start, end, where}, or null if the rule doesn't match the fragment. */
+    private int[] match(Rule rule, TextFragment fragment, String shadowText, Map<String, Pattern> compiledPatterns,
         Map<String, List<UnicodeRanges.Range>> unicodeRanges, WindowedMatcher matcher) {
         if (rule.getFamily() == RuleFamily.STRUCTURAL) {
-            return detectorRegistry.lookup(rule.getDetector())
+            boolean hit = detectorRegistry.lookup(rule.getDetector())
                 .map(detector -> safeEvaluate(detector, fragment, rule))
                 .orElse(false);
+            return hit ? new int[] {-1, -1, NO_SPAN} : null;
         }
         return switch (rule.getType()) {
-            case REGEX -> matchesRegex(rule, shadowText, compiledPatterns, matcher);
-            case KEYWORD_LIST -> matchesAnyKeyword(rule, shadowText);
-            case UNICODE_CLASS -> matchesAnyCodePoint(fragment.getText(), unicodeRanges.get(rule.getId()));
-            case DETECTOR -> false; // unreachable: DETECTOR only occurs on STRUCTURAL rules, handled above
+            case REGEX -> matchRegex(rule, shadowText, compiledPatterns, matcher);
+            case KEYWORD_LIST -> matchKeyword(rule, shadowText);
+            case UNICODE_CLASS -> matchCodePoint(fragment.getText(), unicodeRanges.get(rule.getId()));
+            case DETECTOR -> null; // unreachable: DETECTOR only occurs on STRUCTURAL rules, handled above
         };
     }
 
-    private boolean matchesRegex(Rule rule, String text, Map<String, Pattern> compiledPatterns,
+    private int[] matchRegex(Rule rule, String text, Map<String, Pattern> compiledPatterns,
         WindowedMatcher matcher) {
         Pattern pattern = compiledPatterns.get(rule.getId());
         if (pattern == null) {
-            return false;
+            return null;
         }
-        boolean[] found = {false};
+        int[][] found = {null};
         matcher.forEachMatch(rule.getId(), pattern, text, (start, end) -> {
-            found[0] = true;
+            found[0] = new int[] {start, end, IN_SHADOW};
             return false;
         });
         return found[0];
@@ -282,31 +306,34 @@ public final class RulesEngine {
         }
     }
 
-    private boolean matchesAnyKeyword(Rule rule, String text) {
+    private int[] matchKeyword(Rule rule, String text) {
         String haystack = rule.isCaseSensitive() ? text : text.toLowerCase(Locale.ROOT);
         for (String keyword : rule.getKeywords()) {
             String needle = rule.isCaseSensitive() ? keyword : keyword.toLowerCase(Locale.ROOT);
-            if (haystack.contains(needle)) {
-                return true;
+            int at = haystack.indexOf(needle);
+            if (at >= 0) {
+                // Lower-casing can change the length of a few characters; then the offset is only approximate.
+                int start = Math.min(at, text.length());
+                return new int[] {start, Math.min(text.length(), start + needle.length()), IN_SHADOW};
             }
         }
-        return false;
+        return null;
     }
 
-    private boolean matchesAnyCodePoint(String text, List<UnicodeRanges.Range> ranges) {
+    private int[] matchCodePoint(String text, List<UnicodeRanges.Range> ranges) {
         if (ranges == null) {
-            return false;
+            return null;
         }
         // Plain loops: a stream per character took a third of the time to scan a large file.
         for (int i = 0, cp; i < text.length(); i += Character.charCount(cp)) {
             cp = text.codePointAt(i);
             for (UnicodeRanges.Range range : ranges) {
                 if (range.contains(cp) && !Joiners.isLegitimate(text, i, cp)) {
-                    return true;
+                    return new int[] {i, i + Character.charCount(cp), IN_ORIGINAL};
                 }
             }
         }
-        return false;
+        return null;
     }
 
     private Finding toFinding(Rule rule, RuleSet ruleSet, TextFragment fragment, int fragmentIndex, String evidence) {

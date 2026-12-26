@@ -17,15 +17,17 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Watches a configurable set of directories (top-level only, not recursive — a watch-listed
- * folder like Downloads is the expected use case, not an arbitrarily deep tree) for newly created
- * files and reports them to a {@link Listener} after a short debounce so a file still being
+ * folder like Downloads is the expected use case, not an arbitrarily deep tree) for files that are
+ * created, replaced or overwritten, and reports each once to a {@link Listener} after a short debounce so a file still being
  * written (e.g. mid-download) has a chance to finish first. This is a best-effort delay, not a
  * guarantee — a very large or slow write can still be scanned before it's complete.
  */
@@ -35,6 +37,7 @@ public final class DirectoryWatchService {
     private static final long DEBOUNCE_MILLIS = 750;
 
     public interface Listener {
+        /** A file was created or changed, and writing to it has been quiet for the debounce time. */
         void onNewFile(Path file);
     }
 
@@ -43,6 +46,7 @@ public final class DirectoryWatchService {
     private final Map<WatchKey, Path> watchedDirsByKey = new ConcurrentHashMap<>();
     private final ExecutorService watchExecutor = Executors.newSingleThreadExecutor(r -> daemonThread(r, "docscrubber-directory-watch"));
     private final ScheduledExecutorService debounceExecutor = Executors.newSingleThreadScheduledExecutor(r -> daemonThread(r, "docscrubber-directory-watch-debounce"));
+    private final Map<Path, ScheduledFuture<?>> pending = new ConcurrentHashMap<>();
     private volatile boolean running;
 
     public DirectoryWatchService(Listener listener) throws IOException {
@@ -72,7 +76,8 @@ public final class DirectoryWatchService {
                 continue;
             }
             try {
-                WatchKey key = dir.register(watchService, StandardWatchEventKinds.ENTRY_CREATE);
+                // MODIFY as well as CREATE: a file overwritten in place under the same name changed too.
+                WatchKey key = dir.register(watchService, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY);
                 watchedDirsByKey.put(key, dir);
             } catch (IOException e) {
                 logger.warn("Failed to register watch directory {}", dir, e);
@@ -120,7 +125,21 @@ public final class DirectoryWatchService {
                     }
                     Path fileName = (Path) event.context();
                     Path file = dir.resolve(fileName);
-                    debounceExecutor.schedule(() -> notifyIfStillPresent(file), DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS);
+                    // One write produces a CREATE and several MODIFYs: each event restarts the file's
+                    // wait, so it is reported once, after writing has been quiet for the debounce time.
+                    pending.compute(file, (f, previous) -> {
+                        if (previous != null) {
+                            previous.cancel(false);
+                        }
+                        CompletableFuture<ScheduledFuture<?>> self = new CompletableFuture<>();
+                        ScheduledFuture<?> next = debounceExecutor.schedule(() -> {
+                            // Only this timer's own entry: a newer event may already have replaced it.
+                            pending.remove(f, self.join());
+                            notifyIfStillPresent(f);
+                        }, DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS);
+                        self.complete(next);
+                        return next;
+                    });
                 }
             }
 
