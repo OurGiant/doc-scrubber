@@ -83,6 +83,7 @@ Every rule has a `channels` list — `["*"]` for "every channel", or a subset li
 | `ALT_TEXT` | Image/object alt-text and title (docx) |
 | `HYPERLINK_TARGET` | The URL a hyperlink run (docx) or link annotation (PDF) points to, not its visible label |
 | `FORM_FIELD` | PDF form field values, tooltips and drop-down choices. XFA forms are not read; a limitation says so |
+| `SPEAKER_NOTES` | PowerPoint speaker notes. Not shown to the audience, but long prose there is routine, so no length rule applies; content rules still do |
 | `EMBEDDED_OBJECT` | Synthetic fragments the parser creates only when an embedded object's raw stream trips a structural signal (STRUCT-008A/008B below) — not one fragment per embedded object. Text content inside embedded objects is otherwise not scanned; see §4's note on embedded-object counting |
 
 Channels matter because they're where the STRUCT-006A/006B rules (§3) and the "channel readers
@@ -191,11 +192,11 @@ separate, higher threshold than metadata).
 | STRUCT-002 | `tinyFont` | high | `*` | Font size under 2.0pt, on text with at least one letter or digit (tiny spaces and spacer punctuation carry nothing to read) |
 | STRUCT-003 | `hiddenRun` | critical | `*` | docx `w:vanish` hidden flag, set directly or by a style; also tracked deletions. PDF text drawn fully transparent (opacity 0 for the parts its render mode paints) |
 | STRUCT-004 | `invisibleRenderMode` | critical | `*` | PDF text render mode 3 (neither fill nor stroke) |
-| STRUCT-005 | `offPageText` | high | `*` | PDF text positioned outside the page's crop box |
+| STRUCT-005 | `offPageText` | high | `*` | PDF text positioned outside the page's crop box; PowerPoint text placed entirely off the slide |
 | STRUCT-006A | `suspiciousChannel` | medium | `metadata` | 40+ chars of prose in document properties |
 | STRUCT-006B | `suspiciousChannel` | low | `comment`, `tracked_change`, `alt_text`, `footnote` | 200+ chars of prose (threshold raised because long prose is routine in these channels) |
 | STRUCT-007 | `overlappedText` | high | `*` | **Disabled by default** — see §6 |
-| STRUCT-009 | `styleHiddenText` | info (weight 4) | `*` | HTML text a browser wouldn't show: `display:none`, `visibility:hidden`, the `hidden` attribute, opacity 0, transparent text, positioned or indented off-screen, clipped to nothing, hidden form fields. Pages hide menus and dialogs routinely, so alone it stays under Low Risk (capped at 6 per channel); with an injection phrase on the same text the hidden-text combo makes it Likely Compromised |
+| STRUCT-009 | `styleHiddenText` | info (weight 4) | `*` | Text the layout hides. HTML: `display:none`, `visibility:hidden`, the `hidden` attribute, opacity 0, transparent text, positioned or indented off-screen, clipped to nothing, hidden form fields. PowerPoint: hidden slides and shapes, transparent text. Excel: hidden and very hidden sheets, hidden rows and columns, the `;;;` number format, string literals inside formulas. Documents hide menus, backup slides and helper columns routinely, so alone it stays under Low Risk (capped at 6 per channel); with an injection phrase on the same text the hidden-text combo makes it Likely Compromised |
 | STRUCT-008A | `embeddedExecutableSignature` | critical | `embedded_object` | Embedded object's raw stream begins with an MZ (Windows/DOS) or ELF (Linux) executable signature |
 | STRUCT-008B | `embeddedMacroStorage` | high | `embedded_object` | Embedded OLE compound-file object contains a macro-storage entry (`_VBA_PROJECT`, `VBA`, `Macros`) |
 

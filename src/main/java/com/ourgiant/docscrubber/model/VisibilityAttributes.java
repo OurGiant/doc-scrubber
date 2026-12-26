@@ -97,8 +97,9 @@ public final class VisibilityAttributes {
     }
 
     /**
-     * Why a web page's styles hide this text (e.g. {@code "display:none"}), or null if they don't.
-     * Kept apart from {@link #isHidden()}: web pages hide menus and dialogs routinely, so this feeds
+     * Why the layout hides this text ({@code "display:none"}, {@code "hidden slide"}, {@code "hidden
+     * column"}...), or null if it doesn't. Kept apart from {@link #isHidden()}: pages, decks and
+     * workbooks hide menus, backup slides and helper columns routinely, so this feeds
      * a low-weight rule (STRUCT-009) rather than docx's critical hidden-text rule.
      */
     public String getStyleHiddenReason() {

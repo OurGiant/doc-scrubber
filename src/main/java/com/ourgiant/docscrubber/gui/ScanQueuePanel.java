@@ -112,8 +112,8 @@ final class ScanQueuePanel extends JPanel {
         chooser.setMultiSelectionEnabled(true);
         chooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
         chooser.setFileFilter(new FileNameExtensionFilter(
-            "Supported documents (txt, md, docx, pdf, json, yaml, xml, ts, tsx, js, jsx, py, html, csv)",
-            "txt", "md", "markdown", "docx", "pdf", "json", "yaml", "yml", "xml",
+            "Supported documents (txt, md, docx, pptx, xlsx, pdf, json, yaml, xml, ts, tsx, js, jsx, py, html, csv)",
+            "txt", "md", "markdown", "docx", "pptx", "xlsx", "pdf", "json", "yaml", "yml", "xml",
             "ts", "tsx", "js", "jsx", "py", "html", "htm", "xhtml", "csv"));
         int result = chooser.showOpenDialog(this);
         if (result == JFileChooser.APPROVE_OPTION) {

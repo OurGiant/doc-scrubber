@@ -8,7 +8,6 @@ import com.ourgiant.docscrubber.model.TextBlock;
 import com.ourgiant.docscrubber.model.TextFragment;
 import com.ourgiant.docscrubber.model.VisibilityAttributes;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
-import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.xwpf.usermodel.XWPFComment;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
@@ -19,9 +18,6 @@ import org.apache.poi.xwpf.usermodel.XWPFFootnote;
 import org.apache.poi.xwpf.usermodel.XWPFFootnotes;
 import org.apache.poi.xwpf.usermodel.XWPFHeader;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.officeDocument.x2006.customProperties.CTProperty;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.w3c.dom.Element;
 
 import java.io.IOException;
@@ -42,8 +38,6 @@ import java.util.Locale;
  * place to bury an instruction that was never meant to render.</p>
  */
 public final class DocxParser implements DocumentParser {
-
-    private static final Logger logger = LoggerFactory.getLogger(DocxParser.class);
 
     @Override
     public boolean supports(Path path) {
@@ -75,52 +69,15 @@ public final class DocxParser implements DocumentParser {
             }
             extractComments(doc, styles, fragments, walkers);
             addWalkLimitations(walkers, limitations);
-            extractProperties(doc, fragments);
-            List<PackagePart> embeddedParts = embeddedParts(doc);
-            embeddedObjectCount = embeddedParts.size();
-            inspectEmbeddedParts(embeddedParts, fragments);
+            OoxmlParts.properties(doc, fragments);
+            embeddedObjectCount = OoxmlParts.embeddedObjects(doc, fragments);
         }
 
-        if (embeddedObjectCount > 0) {
-            limitations.add("This document contains " + embeddedObjectCount + " embedded object(s) (e.g. OLE "
-                + "objects, embedded files) that were not scanned for hidden text — see the report's "
-                + "embeddedObjectCount field.");
+        String embedded = OoxmlParts.embeddedLimitation(embeddedObjectCount, "document");
+        if (embedded != null) {
+            limitations.add(embedded);
         }
         return new ExtractionModel(path, DocumentFormat.DOCX, fragments, limitations, embeddedObjectCount);
-    }
-
-    private List<PackagePart> embeddedParts(XWPFDocument doc) throws IOException {
-        try {
-            return doc.getAllEmbeddedParts();
-        } catch (OpenXML4JException e) {
-            throw new IOException("Failed to enumerate embedded objects", e);
-        }
-    }
-
-    /** Bounded, best-effort structural inspection of each embedded part's raw bytes — see {@link EmbeddedStreamInspector}. A single unreadable embedded part is logged and skipped rather than failing the whole scan. */
-    private void inspectEmbeddedParts(List<PackagePart> embeddedParts, List<TextFragment> out) {
-        for (PackagePart part : embeddedParts) {
-            String name = partDisplayName(part);
-            try (InputStream in = part.getInputStream()) {
-                EmbeddedStreamInspector.Signals signals = EmbeddedStreamInspector.inspect(in);
-                if (!signals.isEmpty()) {
-                    out.add(new TextFragment(EmbeddedStreamInspector.describe(name, signals), Channel.EMBEDDED_OBJECT,
-                        SourceLocation.field("Embedded object: " + name),
-                        VisibilityAttributes.builder()
-                            .embeddedExecutableSignature(signals.executableSignature())
-                            .embeddedMacroStorageNames(signals.macroStorageNames())
-                            .build()));
-                }
-            } catch (IOException e) {
-                logger.warn("Could not read embedded part \"{}\" for structural inspection: {}", name, e.getMessage());
-            }
-        }
-    }
-
-    private String partDisplayName(PackagePart part) {
-        String name = part.getPartName().getName();
-        int lastSlash = name.lastIndexOf('/');
-        return lastSlash >= 0 ? name.substring(lastSlash + 1) : name;
     }
 
     private static Element element(XmlObject xml) {
@@ -171,30 +128,6 @@ public final class DocxParser implements DocumentParser {
         if (walkers.stream().anyMatch(DocxTextWalker::depthExceeded)) {
             limitations.add("Part of this document is nested too deeply to read and was not scanned. Ordinary "
                 + "documents are not built this way.");
-        }
-    }
-
-    private void extractProperties(XWPFDocument doc, List<TextFragment> out) {
-        var core = doc.getProperties().getCoreProperties();
-        addMetadata("Title", core.getTitle(), out);
-        addMetadata("Subject", core.getSubject(), out);
-        addMetadata("Creator", core.getCreator(), out);
-        addMetadata("Description", core.getDescription(), out);
-        addMetadata("Keywords", core.getKeywords(), out);
-
-        var custom = doc.getProperties().getCustomProperties();
-        if (custom != null) {
-            for (CTProperty prop : custom.getUnderlyingProperties().getPropertyArray()) {
-                String value = prop.isSetLpwstr() ? prop.getLpwstr() : (prop.isSetLpstr() ? prop.getLpstr() : null);
-                addMetadata("Custom property: " + prop.getName(), value, out);
-            }
-        }
-    }
-
-    private void addMetadata(String fieldName, String value, List<TextFragment> out) {
-        if (value != null && !value.isBlank()) {
-            out.add(new TextFragment(value, Channel.METADATA, SourceLocation.field(fieldName),
-                VisibilityAttributes.builder().build()));
         }
     }
 }

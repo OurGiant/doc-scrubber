@@ -8,5 +8,7 @@ public enum DocumentFormat {
     JSON,
     YAML,
     XML,
-    HTML
+    HTML,
+    PPTX,
+    XLSX
 }

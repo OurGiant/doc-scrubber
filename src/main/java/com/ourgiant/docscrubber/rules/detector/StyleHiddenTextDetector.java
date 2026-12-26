@@ -4,7 +4,7 @@ import com.ourgiant.docscrubber.model.TextFragment;
 
 import java.util.Map;
 
-/** Fires on text a web page's styles hide (display:none, visibility:hidden, off-screen, clipped, transparent). */
+/** Fires on text the document's layout hides: HTML styles, hidden slides and shapes, hidden sheets, rows and columns. */
 public final class StyleHiddenTextDetector implements Detector {
 
     @Override

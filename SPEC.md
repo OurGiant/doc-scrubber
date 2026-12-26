@@ -407,3 +407,33 @@ and the tags broke phrases apart. `HtmlParser` (jsoup) now reads the page the wa
   real base64 hash, now read whole across its `<span>` tags (Low Risk, as in a text file).
 - **Limits**: scripts aren't run and nothing is fetched, with a note when a page has either. A
   stylesheet is applied within a fixed budget (selectors × elements), with a note when cut short.
+
+## PowerPoint and Excel (#58, part 2)
+
+`PptxParser` and `XlsxParser` (POI) read decks and workbooks; properties and embedded objects are
+shared with docx in `OoxmlParts`.
+
+- **Hidden slides, shapes, sheets, rows and columns go to STRUCT-009**, not STRUCT-003: decks keep
+  backup slides and workbooks hide lookup sheets and helper columns routinely. "Very hidden" sheets,
+  which only a macro can show, say so in the reason. Excel's `;;;` format and string literals in
+  formulas that the cell doesn't show count as hidden too.
+- **Speaker notes are their own channel** (`SPEAKER_NOTES`), so STRUCT-006B's length rule doesn't
+  flag ordinary notes; content rules still run on them.
+- **A slide text's background is the topmost thing under it**: its own fill, the shapes and pictures
+  below it on the slide, layout and master, then the slide background. A picture or gradient leaves
+  it unknown, so colours aren't compared (white text over a photo is ordinary) and a limitation
+  says so. Master and layout text is judged on their own background.
+- **Excel colours are compared run by run** against the cell's solid fill or the white grid; indexed
+  colours (the default font's) are resolved through POI's palette. Conditional formatting isn't
+  applied, with a limitation when a workbook uses it.
+- **Off-slide text counts as off-page (STRUCT-005)**, as in a PDF.
+- **Workbooks over 200,000 text cells are refused**, not partly scanned: 200,000 cells take about
+  9 s and 1.1 GB, which fits the default Java heap on an 8 GB machine.
+- **Charts aren't read**; a limitation counts them. SmartArt text and modern (threaded) PowerPoint
+  comments are read from their own parts through the hardened XML parser.
+- **POI's own warnings are silenced** (Log4j simple logger at ERROR): decks with duplicate shape ids
+  printed a line each to standard error, saying nothing about the scan.
+- **Checked on** the five real decks on this machine: all Clean or Low Risk, the Low Risk ones from
+  a document Subject property, as for docx. A first version flagged a layout's white title on its
+  dark background; layouts now get their own background. No real workbooks were available, so the
+  Excel tests build realistic ones.
