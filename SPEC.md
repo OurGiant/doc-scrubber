@@ -437,3 +437,24 @@ shared with docx in `OoxmlParts`.
   a document Subject property, as for docx. A first version flagged a layout's white title on its
   dark background; layouts now get their own background. No real workbooks were available, so the
   Excel tests build realistic ones.
+
+## Macro-enabled Office files and email (#58, part 3)
+
+- **docm, pptm, xlsm and the templates** (dotx/dotm, potx/potm, xltx/xltm) go through the existing
+  parsers: POI reads them as one format.
+- **A file's own macros** (`vbaProject.bin`) are reported through STRUCT-008B, renamed "Macros in the
+  document or an embedded object". It's high (30), so a macro workbook alone is Low Risk and passes
+  the default gate: macro workbooks are ordinary in business, and this tool is about instructions
+  aimed at AI, not malware. Each module's source is read with POI's `VBAMacroReader` into a new
+  `MACRO_CODE` channel, so the content rules see its comments and strings; macros are never run.
+  Code past 2,000,000 characters isn't scanned, with a limitation.
+- **Tests build real VBA projects** (`FixtureBuilder.vbaProject`): the MS-OVBA compressed container
+  written with literal tokens only, which the format allows, so no binaries are committed.
+- **Email** (`EmlParser`, Jakarta Mail via Angus Mail 2.0.5): the subject is page text; From,
+  Sender, Reply-To, To and Cc are headers (not metadata, so a long To: line doesn't trip the
+  metadata length rule); every text body is scanned, plain and HTML, since a tool may read the one
+  a person never sees. Attachments in a supported format are written to a private temporary folder,
+  parsed by their own parser, filed under "Attachment name, …", and deleted. Attached emails are
+  read the same way, three deep at most.
+- **Not scanned**: routing, signature and X- headers, written by mail software; attachments in other
+  formats, which a limitation names. More than 500 parts is refused rather than partly scanned.

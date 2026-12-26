@@ -10,5 +10,6 @@ public enum DocumentFormat {
     XML,
     HTML,
     PPTX,
-    XLSX
+    XLSX,
+    EML
 }

@@ -64,9 +64,12 @@ public final class PptxParser implements DocumentParser {
     private static final String MODERN_COMMENTS_TYPE = "application/vnd.ms-powerpoint.comments+xml";
     private static final String DRAWINGML_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
+    /** Documents, macro-enabled documents and templates: one format to POI. */
+    static final java.util.Set<String> EXTENSIONS = java.util.Set.of("pptx", "pptm", "potx", "potm");
+
     @Override
     public boolean supports(Path path) {
-        return path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".pptx");
+        return OoxmlParts.hasExtension(path, EXTENSIONS);
     }
 
     @Override
@@ -99,6 +102,10 @@ public final class PptxParser implements DocumentParser {
             masterText(deck, walk);
             modernComments(deck, fragments, limitations);
             OoxmlParts.properties(deck, fragments);
+            String macroNote = OoxmlParts.macros(deck, fragments);
+            if (macroNote != null) {
+                limitations.add(macroNote);
+            }
             embedded = OoxmlParts.embeddedObjects(deck, fragments);
             if (walk.charts > 0) {
                 limitations.add("This deck has " + walk.charts + " chart(s); their titles and labels were not scanned.");

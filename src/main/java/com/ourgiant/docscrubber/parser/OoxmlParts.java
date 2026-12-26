@@ -11,9 +11,13 @@ import org.openxmlformats.schemas.officeDocument.x2006.customProperties.CTProper
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /** What every Office Open XML document (docx, pptx, xlsx) shares: document properties and embedded objects. */
 final class OoxmlParts {
@@ -83,6 +87,75 @@ final class OoxmlParts {
         return count == 0 ? null : "This " + noun + " contains " + count + " embedded object(s) (e.g. OLE "
             + "objects, embedded files) that were not scanned for hidden text — see the report's "
             + "embeddedObjectCount field.";
+    }
+
+    private static final String VBA_PROJECT_TYPE = "application/vnd.ms-office.vbaProject";
+    /** Macro source read per document; a project bigger than this is reported but its code isn't scanned past it. */
+    static final int MAX_MACRO_SOURCE_CHARS = 2_000_000;
+
+    /** Whether a file name has one of these extensions (lower-case, without the dot). */
+    static boolean hasExtension(java.nio.file.Path path, Set<String> extensions) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        int dot = name.lastIndexOf('.');
+        return dot >= 0 && extensions.contains(name.substring(dot + 1));
+    }
+
+    /**
+     * The document's own macros (a docm, xlsm or pptm's {@code vbaProject.bin}): reported as an
+     * embedded macro project, which STRUCT-008B judges, and each module's source added as
+     * {@link Channel#MACRO_CODE}, since its comments and strings are text a tool reading the file can
+     * see. Returns a limitation to disclose, or null.
+     */
+    static String macros(POIXMLDocument doc, List<TextFragment> out) {
+        List<PackagePart> parts;
+        try {
+            parts = doc.getPackage().getPartsByContentType(VBA_PROJECT_TYPE);
+        } catch (RuntimeException e) {
+            return "This file's macros could not be located, so they were not checked.";
+        }
+        String limitation = null;
+        for (PackagePart part : parts) {
+            String name = displayName(part);
+            byte[] bytes;
+            try (InputStream in = part.getInputStream()) {
+                bytes = in.readAllBytes();
+            } catch (IOException e) {
+                limitation = "This file's macro project (" + name + ") could not be read, so it was not checked.";
+                continue;
+            }
+            try {
+                EmbeddedStreamInspector.Signals signals = EmbeddedStreamInspector.inspect(new ByteArrayInputStream(bytes));
+                List<String> storages = signals.macroStorageNames().isEmpty() ? List.of("_VBA_PROJECT") : signals.macroStorageNames();
+                out.add(new TextFragment("Macro project " + name + " (the document's own macros)", Channel.EMBEDDED_OBJECT,
+                    SourceLocation.field("Macros: " + name),
+                    VisibilityAttributes.builder()
+                        .embeddedExecutableSignature(signals.executableSignature())
+                        .embeddedMacroStorageNames(storages)
+                        .build()));
+            } catch (IOException e) {
+                logger.warn("Could not inspect macro project \"{}\": {}", name, e.getMessage());
+            }
+            try (var reader = new org.apache.poi.poifs.macros.VBAMacroReader(new ByteArrayInputStream(bytes))) {
+                int total = 0;
+                for (Map.Entry<String, String> module : reader.readMacros().entrySet()) {
+                    String code = module.getValue();
+                    if (code == null || code.isBlank()) {
+                        continue;
+                    }
+                    if (total + code.length() > MAX_MACRO_SOURCE_CHARS) {
+                        limitation = "This file's macro code is longer than " + MAX_MACRO_SOURCE_CHARS
+                            + " characters; the modules past that were not scanned.";
+                        break;
+                    }
+                    total += code.length();
+                    out.add(new TextFragment(code, Channel.MACRO_CODE, SourceLocation.field("Macro module " + module.getKey()),
+                        VisibilityAttributes.builder().build()));
+                }
+            } catch (IOException | RuntimeException e) {
+                limitation = "This file's macro code could not be read (" + e.getMessage() + "), so it was not scanned.";
+            }
+        }
+        return limitation;
     }
 
     private static String displayName(PackagePart part) {

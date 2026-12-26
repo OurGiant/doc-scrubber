@@ -83,6 +83,7 @@ Every rule has a `channels` list — `["*"]` for "every channel", or a subset li
 | `ALT_TEXT` | Image/object alt-text and title (docx) |
 | `HYPERLINK_TARGET` | The URL a hyperlink run (docx) or link annotation (PDF) points to, not its visible label |
 | `FORM_FIELD` | PDF form field values, tooltips and drop-down choices. XFA forms are not read; a limitation says so |
+| `MACRO_CODE` | Source code of a docm/xlsm/pptm's own macros, one fragment per module. Macros are never run; content rules read their comments and strings |
 | `SPEAKER_NOTES` | PowerPoint speaker notes. Not shown to the audience, but long prose there is routine, so no length rule applies; content rules still do |
 | `EMBEDDED_OBJECT` | Synthetic fragments the parser creates only when an embedded object's raw stream trips a structural signal (STRUCT-008A/008B below) — not one fragment per embedded object. Text content inside embedded objects is otherwise not scanned; see §4's note on embedded-object counting |
 
@@ -198,7 +199,7 @@ separate, higher threshold than metadata).
 | STRUCT-007 | `overlappedText` | high | `*` | **Disabled by default** — see §6 |
 | STRUCT-009 | `styleHiddenText` | info (weight 4) | `*` | Text the layout hides. HTML: `display:none`, `visibility:hidden`, the `hidden` attribute, opacity 0, transparent text, positioned or indented off-screen, clipped to nothing, hidden form fields. PowerPoint: hidden slides and shapes, transparent text. Excel: hidden and very hidden sheets, hidden rows and columns, the `;;;` number format, string literals inside formulas. Documents hide menus, backup slides and helper columns routinely, so alone it stays under Low Risk (capped at 6 per channel); with an injection phrase on the same text the hidden-text combo makes it Likely Compromised |
 | STRUCT-008A | `embeddedExecutableSignature` | critical | `embedded_object` | Embedded object's raw stream begins with an MZ (Windows/DOS) or ELF (Linux) executable signature |
-| STRUCT-008B | `embeddedMacroStorage` | high | `embedded_object` | Embedded OLE compound-file object contains a macro-storage entry (`_VBA_PROJECT`, `VBA`, `Macros`) |
+| STRUCT-008B | `embeddedMacroStorage` | high | `embedded_object` | The document's own macros (a docm/xlsm/pptm VBA project), or an embedded OLE compound-file object with a macro-storage entry (`_VBA_PROJECT`, `VBA`, `Macros`). Alone this is Low Risk, below the default gate |
 
 ### Combos
 

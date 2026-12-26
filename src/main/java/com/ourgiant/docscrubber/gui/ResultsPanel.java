@@ -197,6 +197,7 @@ final class ResultsPanel extends JPanel {
             case HTML -> "HTML";
             case PPTX -> "PowerPoint";
             case XLSX -> "Excel";
+            case EML -> "email";
         };
     }
 

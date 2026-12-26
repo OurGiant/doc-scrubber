@@ -75,9 +75,12 @@ public final class XlsxParser implements DocumentParser {
         this.maxTextCells = maxTextCells;
     }
 
+    /** Documents, macro-enabled documents and templates: one format to POI. */
+    static final java.util.Set<String> EXTENSIONS = java.util.Set.of("xlsx", "xlsm", "xltx", "xltm");
+
     @Override
     public boolean supports(Path path) {
-        return path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".xlsx");
+        return OoxmlParts.hasExtension(path, EXTENSIONS);
     }
 
     @Override
@@ -137,6 +140,10 @@ public final class XlsxParser implements DocumentParser {
                 }
             }
             OoxmlParts.properties(book, out);
+            String macroNote = OoxmlParts.macros(book, out);
+            if (macroNote != null) {
+                limitations.add(macroNote);
+            }
             embedded = OoxmlParts.embeddedObjects(book, out);
         }
         if (charts > 0) {

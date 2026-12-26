@@ -13,5 +13,7 @@ public enum Channel {
     FORM_FIELD,
     EMBEDDED_OBJECT,
     /** PowerPoint speaker notes: not shown to the audience, but read by any tool that extracts the deck. */
-    SPEAKER_NOTES
+    SPEAKER_NOTES,
+    /** Source code of a document's own macros (docm, xlsm, pptm). */
+    MACRO_CODE
 }
