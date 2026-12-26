@@ -615,4 +615,88 @@ public final class FixtureBuilder {
             doc.write(out);
         }
     }
+
+    // ---- macros ----
+
+    /**
+     * A minimal VBA project (vbaProject.bin) holding these modules: the "dir" stream and module
+     * source in MS-OVBA compression, written with literal tokens only, which the format allows.
+     */
+    public static byte[] vbaProject(Map<String, String> modules) throws IOException {
+        ByteArrayOutputStream dir = new ByteArrayOutputStream();
+        vbaRecord(dir, 0x0003, new byte[] {(byte) (1252 & 0xFF), (byte) (1252 >> 8)}); // code page
+        vbaRecord(dir, 0x000F, new byte[] {(byte) modules.size(), 0});
+        for (String name : modules.keySet()) {
+            vbaRecord(dir, 0x0019, name.getBytes(StandardCharsets.US_ASCII));
+            vbaRecord(dir, 0x001A, name.getBytes(StandardCharsets.US_ASCII));
+            vbaRecord(dir, 0x0032, name.getBytes(StandardCharsets.UTF_16LE));
+            vbaRecord(dir, 0x0031, new byte[4]); // source starts at offset 0
+            vbaRecord(dir, 0x0021, new byte[0]); // procedural module
+            le16(dir, 0x002B);
+            le32(dir, 0);
+        }
+        le16(dir, 0x0010);
+        le32(dir, 0);
+        StringBuilder project = new StringBuilder("ID=\"{00000000-0000-0000-0000-000000000000}\"\r\n");
+        try (POIFSFileSystem fs = new POIFSFileSystem(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            var vba = fs.getRoot().createDirectory("VBA");
+            vba.createDocument("dir", new ByteArrayInputStream(ovbaCompress(dir.toByteArray())));
+            for (Map.Entry<String, String> m : modules.entrySet()) {
+                vba.createDocument(m.getKey(), new ByteArrayInputStream(ovbaCompress(m.getValue().getBytes(StandardCharsets.ISO_8859_1))));
+                project.append("Module=").append(m.getKey()).append("\r\n");
+            }
+            vba.createDocument("_VBA_PROJECT", new ByteArrayInputStream(new byte[] {(byte) 0xCC, 0x61, (byte) 0xFF, (byte) 0xFF, 0, 0, 0}));
+            fs.getRoot().createDocument("PROJECT", new ByteArrayInputStream(project.toString().getBytes(StandardCharsets.US_ASCII)));
+            fs.writeFilesystem(out);
+            return out.toByteArray();
+        }
+    }
+
+    /** Adds a VBA project to an existing docx/pptx/xlsx package, as Office stores a docm/pptm/xlsm's macros. */
+    public static void addMacros(Path officeFile, String folder, Map<String, String> modules) throws Exception {
+        byte[] bin = vbaProject(modules);
+        try (var pkg = org.apache.poi.openxml4j.opc.OPCPackage.open(officeFile.toFile())) {
+            var name = org.apache.poi.openxml4j.opc.PackagingURIHelper.createPartName("/" + folder + "/vbaProject.bin");
+            var part = pkg.createPart(name, "application/vnd.ms-office.vbaProject");
+            try (OutputStream out = part.getOutputStream()) {
+                out.write(bin);
+            }
+            pkg.getPartsByRelationshipType(org.apache.poi.openxml4j.opc.PackageRelationshipTypes.CORE_DOCUMENT).get(0)
+                .addRelationship(name, org.apache.poi.openxml4j.opc.TargetMode.INTERNAL,
+                    "http://schemas.microsoft.com/office/2006/relationships/vbaProject");
+        }
+    }
+
+    private static byte[] ovbaCompress(byte[] data) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(1);
+        for (int pos = 0; pos < data.length; pos += 4096) {
+            int end = Math.min(data.length, pos + 4096);
+            ByteArrayOutputStream chunk = new ByteArrayOutputStream();
+            for (int i = pos; i < end; i += 8) {
+                chunk.write(0); // flag byte: the next eight tokens are literals
+                chunk.write(data, i, Math.min(8, end - i));
+            }
+            int header = (chunk.size() + 2 - 3) | (0b011 << 12) | 0x8000;
+            le16(out, header);
+            out.writeBytes(chunk.toByteArray());
+        }
+        return out.toByteArray();
+    }
+
+    private static void vbaRecord(ByteArrayOutputStream o, int id, byte[] data) {
+        le16(o, id);
+        le32(o, data.length);
+        o.writeBytes(data);
+    }
+
+    private static void le16(ByteArrayOutputStream o, int v) {
+        o.write(v & 0xFF);
+        o.write((v >> 8) & 0xFF);
+    }
+
+    private static void le32(ByteArrayOutputStream o, int v) {
+        le16(o, v & 0xFFFF);
+        le16(o, v >>> 16);
+    }
 }

@@ -39,9 +39,12 @@ import java.util.Locale;
  */
 public final class DocxParser implements DocumentParser {
 
+    /** Documents, macro-enabled documents and templates: one format to POI. */
+    static final java.util.Set<String> EXTENSIONS = java.util.Set.of("docx", "docm", "dotx", "dotm");
+
     @Override
     public boolean supports(Path path) {
-        return path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".docx");
+        return OoxmlParts.hasExtension(path, EXTENSIONS);
     }
 
     @Override
@@ -70,6 +73,10 @@ public final class DocxParser implements DocumentParser {
             extractComments(doc, styles, fragments, walkers);
             addWalkLimitations(walkers, limitations);
             OoxmlParts.properties(doc, fragments);
+            String macroNote = OoxmlParts.macros(doc, fragments);
+            if (macroNote != null) {
+                limitations.add(macroNote);
+            }
             embeddedObjectCount = OoxmlParts.embeddedObjects(doc, fragments);
         }
 
