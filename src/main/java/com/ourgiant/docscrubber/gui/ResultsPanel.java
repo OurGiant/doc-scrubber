@@ -195,6 +195,8 @@ final class ResultsPanel extends JPanel {
             case YAML -> "YAML";
             case XML -> "XML";
             case HTML -> "HTML";
+            case PPTX -> "PowerPoint";
+            case XLSX -> "Excel";
         };
     }
 

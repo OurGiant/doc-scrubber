@@ -14,9 +14,10 @@ public final class Main {
 
     public static void main(String[] args) {
         // POI logs through the Log4j API, which has no provider bundled and says so as an "ERROR" on
-        // every run. Its own simple logger, at WARN, keeps real warnings and drops that line.
+        // every run. Its own simple logger, at ERROR, drops that line and POI's warnings about file
+        // quirks (duplicate shape ids and the like), which say nothing about the scan.
         System.setProperty("log4j2.loggerContextFactory", "org.apache.logging.log4j.simple.SimpleLoggerContextFactory");
-        System.setProperty("org.apache.logging.log4j.simplelog.level", "WARN");
+        System.setProperty("org.apache.logging.log4j.simplelog.level", "ERROR");
         if (Cli.wants(args)) {
             System.setProperty("java.awt.headless", "true");
             // Read by logback.xml: progress only with --verbose, warnings otherwise, all on standard error.

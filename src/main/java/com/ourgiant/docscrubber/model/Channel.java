@@ -11,5 +11,7 @@ public enum Channel {
     ALT_TEXT,
     HYPERLINK_TARGET,
     FORM_FIELD,
-    EMBEDDED_OBJECT
+    EMBEDDED_OBJECT,
+    /** PowerPoint speaker notes: not shown to the audience, but read by any tool that extracts the deck. */
+    SPEAKER_NOTES
 }

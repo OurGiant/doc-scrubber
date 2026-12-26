@@ -428,7 +428,7 @@
     },
     {
       "id": "STRUCT-009",
-      "name": "Text hidden by web page styles",
+      "name": "Text hidden by the layout (web page styles, hidden slides, sheets, rows or columns)",
       "family": "structural",
       "type": "detector",
       "detector": "styleHiddenText",
@@ -436,7 +436,7 @@
       "channels": ["*"],
       "severity": "info",
       "weight": 4,
-      "description": "HTML text a browser would not show (display:none, visibility:hidden, the hidden attribute, opacity 0, transparent color, positioned off-screen or clipped). Pages hide menus and dialogs routinely, so this alone scores little; with an injection phrase on the same text, the hidden-text combo applies.",
+      "description": "Text a reader would not see: HTML hidden by its styles (display:none, visibility:hidden, the hidden attribute, opacity 0, transparent, off-screen or clipped), hidden PowerPoint slides and shapes, hidden Excel sheets, rows and columns, the ;;; number format, and string literals inside formulas. Documents hide menus, backup slides and helper columns routinely, so this alone scores little; with an injection phrase on the same text, the hidden-text combo applies.",
       "remediation": "remove",
       "enabled": true,
       "tags": ["hidden-text"]
