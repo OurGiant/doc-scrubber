@@ -70,6 +70,68 @@ final class TextNormalizer {
         return close < 0 ? null : new int[] {open, close + COMMENT_CLOSE.length()};
     }
 
+    /** The shadow copy plus, for each of its chars, the index in the original text it came from. */
+    record Mapped(String text, int[] origin) {
+    }
+
+    /**
+     * Builds the shadow copy piece by piece (each base character with its combining marks) so every
+     * shadow char can be traced back to the original, for centring evidence on a match. NFKC applied
+     * piecewise can differ from NFKC applied to the whole text in rare cases (Hangul jamo), so the
+     * caller must check {@code text()} against {@link #shadow} before trusting the offsets.
+     */
+    static Mapped shadowMapped(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int[] origin = new int[text.length() + 16];
+        int n = 0;
+        for (int i = 0; i < text.length(); ) {
+            int start = i;
+            i += Character.charCount(text.codePointAt(i));
+            while (i < text.length() && isCombiningMark(text.codePointAt(i))) {
+                i += Character.charCount(text.codePointAt(i));
+            }
+            String piece = Normalizer.normalize(text.substring(start, i), Normalizer.Form.NFKC);
+            for (int j = 0; j < piece.length(); ) {
+                int cp = piece.codePointAt(j);
+                int width = Character.charCount(cp);
+                if (STRIPPED_RANGES.stream().noneMatch(r -> r.contains(cp))) {
+                    out.appendCodePoint(cp);
+                    for (int k = 0; k < width; k++) {
+                        if (n == origin.length) {
+                            origin = java.util.Arrays.copyOf(origin, n * 2);
+                        }
+                        origin[n++] = start;
+                    }
+                }
+                j += width;
+            }
+        }
+        foldMixedScriptWords(out);
+        String normalized = out.toString();
+        StringBuilder result = new StringBuilder(normalized.length());
+        int[] mapped = new int[normalized.length()];
+        int m = 0;
+        int copiedTo = 0;
+        for (int[] comment = nextComment(normalized, 0); comment != null; comment = nextComment(normalized, copiedTo)) {
+            for (int k = copiedTo; k < comment[0]; k++) {
+                mapped[m++] = origin[k];
+            }
+            result.append(normalized, copiedTo, comment[0]).append(' ');
+            mapped[m++] = origin[comment[0]];
+            copiedTo = comment[1];
+        }
+        for (int k = copiedTo; k < normalized.length(); k++) {
+            mapped[m++] = origin[k];
+        }
+        result.append(normalized, copiedTo, normalized.length());
+        return new Mapped(result.toString(), java.util.Arrays.copyOf(mapped, m));
+    }
+
+    private static boolean isCombiningMark(int cp) {
+        int type = Character.getType(cp);
+        return type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK || type == Character.COMBINING_SPACING_MARK;
+    }
+
     /** The shadow copy before comment stripping; {@link BlockText} strips comments itself, after joining. */
     static String normalize(String text) {
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);

@@ -78,6 +78,7 @@ final class ScanQueuePanel extends JPanel {
         new DropTarget(this, DnDConstants.ACTION_COPY, new DropHandler());
     }
 
+    /** Called for every file added, including one already in the queue, which should be scanned again. */
     void setOnFileAdded(Consumer<Path> listener) {
         this.onFileAdded = listener;
     }
@@ -253,7 +254,8 @@ final class ScanQueuePanel extends JPanel {
         int last = added.isEmpty() ? listModel.indexOf(paths.getLast()) : listModel.size() - 1;
         list.setSelectedIndex(last);
         list.ensureIndexIsVisible(last);
-        added.forEach(onFileAdded);
+        // A file already in the queue is scanned again too: adding it again usually means it changed.
+        paths.forEach(onFileAdded);
     }
 
     private final class DropHandler extends java.awt.dnd.DropTargetAdapter {

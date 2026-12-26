@@ -31,6 +31,36 @@ public final class EvidenceUtil {
         return result;
     }
 
+    /** Characters of context kept on each side of a match in a long fragment. */
+    static final int CONTEXT_CHARS = 80;
+
+    /**
+     * Evidence for a match at {@code [start, end)} of {@code text}: the whole text if it is short,
+     * otherwise the match with some context either side, marked with "…" where text was cut. A
+     * negative {@code start} means the position is unknown, and the text's opening is used.
+     */
+    public static String around(String text, int start, int end) {
+        if (text == null || start < 0 || text.length() <= DEFAULT_MAX_LENGTH) {
+            return prepare(text);
+        }
+        int from = Math.max(0, start - CONTEXT_CHARS);
+        int to = Math.min(text.length(), Math.max(end, start + 1) + CONTEXT_CHARS);
+        if (from > 0 && Character.isLowSurrogate(text.charAt(from))) {
+            from--;
+        }
+        if (to < text.length() && Character.isLowSurrogate(text.charAt(to))) {
+            to++;
+        }
+        String result = prepare(text.substring(from, to));
+        if (from > 0) {
+            result = "…" + result;
+        }
+        if (to < text.length() && !result.endsWith("…")) {
+            result = result + "…";
+        }
+        return result;
+    }
+
     private static String visibleMarkerOrChar(int cp) {
         String name = switch (cp) {
             case 0x200B -> "[ZWSP]";

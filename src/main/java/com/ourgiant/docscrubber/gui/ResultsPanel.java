@@ -99,6 +99,22 @@ final class ResultsPanel extends JPanel {
         repaint();
     }
 
+    /** A file with no result to show: still scanning, or its latest scan failed. */
+    void showMessage(java.nio.file.Path file, String heading, String message, boolean error) {
+        removeAll();
+        emptyLabel.setText("<html><body style='text-align:center; padding:" + Ui.px(24) + "px;'>"
+            + "<h2 style='margin-bottom:4px;" + (error ? " color:#B00020;" : "") + "'>" + escapeHtml(heading) + "</h2>"
+            + "<p style='margin-top:0;'>" + escapeHtml(String.valueOf(file.getFileName())) + "</p>"
+            + "<p style='color:#666;'>" + escapeHtml(message) + "</p></body></html>");
+        add(emptyLabel, BorderLayout.CENTER);
+        revalidate();
+        repaint();
+    }
+
+    private static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
     private String emptyStateHtml() {
         return "<html><body style='text-align:center; padding:" + Ui.px(24) + "px;'>"
             + "<h2 style='margin-bottom:4px;'>DocScrubber</h2>"
