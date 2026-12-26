@@ -20,6 +20,12 @@ public final class JsonReportWriter {
         ObjectNode root = mapper.createObjectNode();
         root.put("generatedAt", Instant.now().toString());
         root.put("sourceDocument", sourceDocument.toString());
+        fill(root, report);
+        mapper.writerWithDefaultPrettyPrinter().writeValue(targetFile.toFile(), root);
+    }
+
+    /** Adds one document's score, verdict, limitations and findings to {@code root}; shared with {@link BatchReportWriter}. */
+    static void fill(ObjectNode root, ScoreReport report) {
         root.put("score", report.getScore());
         root.put("verdict", report.getVerdict().name());
         root.put("verdictDisplay", report.getVerdict().display());
@@ -42,7 +48,5 @@ public final class JsonReportWriter {
             ArrayNode tags = f.putArray("tags");
             finding.getTags().forEach(tags::add);
         }
-
-        mapper.writerWithDefaultPrettyPrinter().writeValue(targetFile.toFile(), root);
     }
 }

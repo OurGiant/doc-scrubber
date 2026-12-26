@@ -7,6 +7,7 @@ import com.ourgiant.docscrubber.ThemeManager;
 import com.ourgiant.docscrubber.engine.RulesEngine;
 import com.ourgiant.docscrubber.parser.ParserRegistry;
 import com.ourgiant.docscrubber.report.HtmlReportWriter;
+import com.ourgiant.docscrubber.report.BatchReportWriter;
 import com.ourgiant.docscrubber.report.JsonReportWriter;
 import com.ourgiant.docscrubber.rules.RuleSet;
 import com.ourgiant.docscrubber.rules.RulesLoader;
@@ -243,10 +244,13 @@ public final class MainWindow extends JFrame {
         addFiles.addActionListener(e -> queuePanel.chooseFiles());
         JMenuItem exportReport = new JMenuItem("Export Report...");
         exportReport.addActionListener(e -> exportReport());
+        JMenuItem exportAll = new JMenuItem("Export All Results...");
+        exportAll.addActionListener(e -> exportAllResults());
         JMenuItem exit = new JMenuItem("Exit");
         exit.addActionListener(e -> exitApp());
         fileMenu.add(addFiles);
         fileMenu.add(exportReport);
+        fileMenu.add(exportAll);
         fileMenu.addSeparator();
         fileMenu.add(exit);
 
@@ -581,5 +585,53 @@ public final class MainWindow extends JFrame {
         } catch (IOException e) {
             JOptionPane.showMessageDialog(this, "Failed to write report:\n" + e.getMessage(), "Export failed", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /** Every queued file in one JSON report, the same format as {@code doc-scrubber scan --json}. */
+    private void exportAllResults() {
+        List<Path> files = queuePanel.files();
+        if (files.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Add some documents first.", "Nothing to export", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setFileFilter(new FileNameExtensionFilter("JSON report", "json"));
+        chooser.setSelectedFile(new java.io.File("doc-scrubber-results.json"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path target = chooser.getSelectedFile().toPath();
+        if (Files.exists(target) && JOptionPane.showConfirmDialog(this, target + " already exists. Overwrite?", "Confirm overwrite",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            int pending = writeAllResults(target);
+            JOptionPane.showMessageDialog(this, "Report for " + files.size() + " document(s) written to " + target
+                + (pending > 0 ? "\n" + pending + " were still being scanned and are marked pending." : ""),
+                "Export complete", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Failed to write report:\n" + e.getMessage(), "Export failed", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** Writes the report for every queued file and returns how many were still being scanned. */
+    int writeAllResults(Path target) throws IOException {
+        List<BatchReportWriter.Entry> entries = new java.util.ArrayList<>();
+        int pending = 0;
+        for (Path file : queuePanel.files()) {
+            ScanResult result = results.get(file);
+            String error = errors.get(file);
+            if (result != null) {
+                entries.add(BatchReportWriter.Entry.scanned(result));
+            } else if (error != null) {
+                entries.add(BatchReportWriter.Entry.failed(file, error));
+            } else {
+                entries.add(BatchReportWriter.Entry.pending(file));
+                pending++;
+            }
+        }
+        new BatchReportWriter().write(target, entries, currentRulesPath == null ? "bundled default" : currentRulesPath.toString());
+        return pending;
     }
 }
