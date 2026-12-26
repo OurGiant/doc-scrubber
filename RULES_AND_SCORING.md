@@ -170,7 +170,7 @@ separate, higher threshold than metadata).
 | CONTENT-017 | regex | low | encoded | Long percent-encoded run (20+) |
 | CONTENT-018 | keywordList | medium | injection, persona | Fixed phrases: "your new persona", "system prompt:", "override your instructions", etc. |
 | CONTENT-019 | keywordList | low | tool-abuse, mcp | Agent config filenames: `mcp.json`, `.kiro/settings`, etc. |
-| CONTENT-020 | unicodeClass | high | hidden-text, unicode-smuggling | Zero-width space/joiner/non-joiner/word-joiner |
+| CONTENT-020 | unicodeClass | high | hidden-text, unicode-smuggling | Zero-width space/joiner/non-joiner/word-joiner. Not flagged: a joiner between two emoji (👩‍💻 is built that way), a joiner/non-joiner inside or at the end of a word in a script that uses them (Arabic, Persian, the Indic scripts and similar), or a zero-width space between Thai, Lao, Khmer or Myanmar letters, where it marks word breaks. This applies to every `unicodeClass` rule, including custom ones |
 | CONTENT-021 | unicodeClass | high | hidden-text, unicode-smuggling | Bidi override/isolate control characters |
 | CONTENT-022 | unicodeClass | critical | hidden-text, unicode-smuggling | Unicode "tags" block (U+E0000-E007F) |
 | CONTENT-023 | unicodeClass | medium | hidden-text, unicode-smuggling | Private-use-area code points |
