@@ -7,5 +7,6 @@ public enum DocumentFormat {
     PDF,
     JSON,
     YAML,
-    XML
+    XML,
+    HTML
 }

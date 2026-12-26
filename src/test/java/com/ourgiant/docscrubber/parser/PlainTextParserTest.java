@@ -57,8 +57,7 @@ class PlainTextParserTest {
         assertTrue(parser.supports(Path.of("a.js")));
         assertTrue(parser.supports(Path.of("a.jsx")));
         assertTrue(parser.supports(Path.of("a.py")));
-        assertTrue(parser.supports(Path.of("a.html")));
-        assertTrue(parser.supports(Path.of("a.htm")));
+        assertFalse(parser.supports(Path.of("a.html")), "HtmlParser reads HTML");
         assertTrue(parser.supports(Path.of("a.csv")));
     }
 

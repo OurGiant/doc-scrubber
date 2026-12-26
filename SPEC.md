@@ -374,3 +374,36 @@ runs on a headless server.
 - **Windows gets a second launcher**, `DocScrubber-cli.exe`, built with `win-console=true`: the
   windowed launcher can't print to a terminal. Checked with a local Linux jpackage build; the
   Windows-only setting can only be checked on a Windows release build.
+
+## HTML parsing (#58, part 1)
+
+HTML used to be read as plain text, so `<div style="display:none">` text scored like any other line,
+and the tags broke phrases apart. `HtmlParser` (jsoup) now reads the page the way a browser lays it out.
+
+- **What counts as hidden**: `display:none`, `visibility:hidden` (which a child can turn back on), the
+  `hidden` attribute, `<template>`, opacity 0, transparent text, positioned or text-indented 999px or
+  more off-screen, clipped to an empty rectangle, and `<input type=hidden>` values. Styles come from
+  `style` attributes, the page's `<style>` blocks, and email-style `bgcolor`, `<font color>` and VML
+  `fillcolor`. `@media` blocks and selectors with pseudo-classes (`:hover`) are skipped: they don't
+  describe what a reader sees by default.
+- **STRUCT-009 is a new low-weight rule, not STRUCT-003.** On a 600-page sample from this machine,
+  221 pages hide something (menus, dialogs, "skip to content" links, email preheaders). Alone it's
+  capped under Low Risk; its `hidden-text` tag makes COMBO-001 apply when an injection phrase is
+  in the hidden text, which is the case that matters.
+- **Hidden text isn't also judged tiny or same-colour.** Email preheaders are `display:none` and
+  1px and coloured like the background; counting all three scored ordinary emails Likely Compromised.
+- **Colours are compared only when both are known.** With an external stylesheet the background
+  could be anything, and assuming white would flag every dark-themed site.
+- **The title and meta descriptions are page text**, not metadata: tabs, search results and link
+  previews show them. Keywords, author and similar stay in the metadata channel.
+- **Outlook conditional comments** (`<!--[if mso]>...<![endif]-->`) are parsed as HTML: Outlook
+  renders them, and treating them as prose comments flagged every email with a button.
+- **Two rule changes found by the sample**: STRUCT-002 (tiny font) now needs a letter or digit, so
+  a 1px non-breaking-space spacer isn't flagged; CONTENT-005's `<system>` no longer matches a path
+  segment like `events/<system>/<event>/format`, which entity decoding exposed. The text corpus
+  (1,737 files) is unchanged by both.
+- **Result on the sample**: 594 of 600 pages Clean, up from 559 when HTML was plain text. The
+  remaining six were flagged before too, except a passlib docs page whose highlighted code contains a
+  real base64 hash, now read whole across its `<span>` tags (Low Risk, as in a text file).
+- **Limits**: scripts aren't run and nothing is fetched, with a note when a page has either. A
+  stylesheet is applied within a fixed budget (selectors × elements), with a note when cut short.

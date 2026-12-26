@@ -30,6 +30,7 @@ public final class VisibilityAttributes {
     private final Double positionY;
     private final String embeddedExecutableSignature;
     private final List<String> embeddedMacroStorageNames;
+    private final String styleHiddenReason;
 
     private VisibilityAttributes(Builder b) {
         this.fontColor = b.fontColor;
@@ -43,6 +44,7 @@ public final class VisibilityAttributes {
         this.positionY = b.positionY;
         this.embeddedExecutableSignature = b.embeddedExecutableSignature;
         this.embeddedMacroStorageNames = b.embeddedMacroStorageNames;
+        this.styleHiddenReason = b.styleHiddenReason;
     }
 
     public Color getFontColor() {
@@ -95,6 +97,15 @@ public final class VisibilityAttributes {
     }
 
     /**
+     * Why a web page's styles hide this text (e.g. {@code "display:none"}), or null if they don't.
+     * Kept apart from {@link #isHidden()}: web pages hide menus and dialogs routinely, so this feeds
+     * a low-weight rule (STRUCT-009) rather than docx's critical hidden-text rule.
+     */
+    public String getStyleHiddenReason() {
+        return styleHiddenReason;
+    }
+
+    /**
      * WCAG-style contrast ratio between font and background color, or null if either color is
      * unknown. Callers must check {@link #isBackgroundHeuristic()} before treating this as ground
      * truth for a PDF fragment.
@@ -137,6 +148,12 @@ public final class VisibilityAttributes {
         private Double positionY;
         private String embeddedExecutableSignature;
         private List<String> embeddedMacroStorageNames = List.of();
+        private String styleHiddenReason;
+
+        public Builder styleHiddenReason(String v) {
+            this.styleHiddenReason = v;
+            return this;
+        }
 
         public Builder fontColor(Color v) {
             this.fontColor = v;
