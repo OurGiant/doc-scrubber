@@ -44,6 +44,13 @@ jobs:
       - name: Build with Maven
         run: mvn package -DskipTests
 
+      - name: Stage the app jar for packaging
+        # jpackage copies everything in --input into the app, so give it only the runnable jar,
+        # not the whole build folder (test classes, the unshaded jar, Maven bookkeeping).
+        run: |
+          mkdir -p package-input
+          cp target/doc-scrubber-all.jar package-input/
+
       - name: Get version from pom.xml
         if: startsWith(github.ref, 'refs/tags/v')
         id: version
@@ -53,7 +60,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           jpackage \
-            --input target/ \
+            --input package-input/ \
             --main-jar doc-scrubber-all.jar \
             --main-class com.ourgiant.docscrubber.Main \
             --name "DocScrubber" \
@@ -95,6 +102,13 @@ jobs:
       - name: Build with Maven
         run: mvn package -DskipTests
 
+      - name: Stage the app jar for packaging
+        # jpackage copies everything in --input into the app, so give it only the runnable jar,
+        # not the whole build folder (test classes, the unshaded jar, Maven bookkeeping).
+        run: |
+          mkdir -p package-input
+          cp target/doc-scrubber-all.jar package-input/
+
       - name: Get version from pom.xml
         if: startsWith(github.ref, 'refs/tags/v')
         id: version
@@ -104,7 +118,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           jpackage \
-            --input target/ \
+            --input package-input/ \
             --main-jar doc-scrubber-all.jar \
             --main-class com.ourgiant.docscrubber.Main \
             --name doc-scrubber \
@@ -149,6 +163,13 @@ jobs:
       - name: Build with Maven
         run: mvn package -DskipTests
 
+      - name: Stage the app jar for packaging
+        # jpackage copies everything in --input into the app, so give it only the runnable jar,
+        # not the whole build folder (test classes, the unshaded jar, Maven bookkeeping).
+        run: |
+          mkdir -p package-input
+          cp target/doc-scrubber-all.jar package-input/
+
       - name: Get version from pom.xml
         if: startsWith(github.ref, 'refs/tags/v')
         id: version
@@ -158,7 +179,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           jpackage \
-            --input target/ \
+            --input package-input/ \
             --main-jar doc-scrubber-all.jar \
             --main-class com.ourgiant.docscrubber.Main \
             --name "DocScrubber" \
