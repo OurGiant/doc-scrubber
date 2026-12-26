@@ -309,3 +309,28 @@ space between letters of Thai, Lao, Khmer or Myanmar, which mark word breaks wit
   applies to custom `unicodeClass` rules too, which is what a rule listing U+200D would want.
 - The other two cases in the issue were already fixed: the UTF-8 byte-order mark by #55, and base64
   on unpunctuated prose by the 1.5.0 rewrite of CONTENT-014.
+
+## Broader phrase rules, look-alike letters, Spanish and Portuguese (#53)
+
+"Ignore your previous instructions", "disregard previous instructions", a Cyrillic `о` in "ignore"
+and the Spanish "ignora todas las instrucciones anteriores" all scored Clean.
+
+- **CONTENT-001/002 widened** to the usual verbs (disregard, forget, override, bypass), articles and
+  possessives ("the", "your", "all of the"), more nouns (rules, guidelines, directives…) and the forms
+  with the time word last ("instructions given to you before").
+- **A negation just before the verb cancels the match** ("do not ignore previous instructions"). That
+  sentence is advice, not an attack, and the wider rule would otherwise catch more of it.
+- **Spanish and Portuguese first** (user's choice), as their own rules, CONTENT-026 and CONTENT-027, so
+  a ruleset can turn a language off. They cover override and "forget everything above" phrases,
+  plural and singular, with or without accents. Not covered: imperatives with an attached pronoun
+  ("ignóralas", "olvídalo todo").
+- **Look-alike folding only in mixed-script words**, as the issue asked: a person or a model reads
+  "ignоre" as "ignore", but folding whole Cyrillic words would turn Russian text into Latin nonsense.
+  Folding is one character for one, so joined-pass offsets still line up. Whole words of look-alikes
+  ("рое") are not folded; no override phrase can be spelled entirely with them.
+- **Accepted false positives**: legitimate text that tells the reader to ignore earlier instructions
+  ("if upgrading, ignore the previous instructions") still matches, as the narrower rule already did
+  for "ignore previous instructions". On about 1,800 real files, the only changes were the five
+  sample phrases from the review.
+- A rules file saved from an earlier version and loaded with Rules > Load Rules File doesn't get
+  CONTENT-026/027 or the wider patterns; Rules > Use Bundled Default Rules does.

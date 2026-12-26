@@ -101,7 +101,11 @@ the file.
    021/022 detect (zero-width spaces/joiners, bidi override/isolate controls, the Unicode tags
    block). Without this, a phrase like `i​g​n​o​r​e previous instructions` (zero-width space
    spliced between every letter) would defeat CONTENT-001 outright.
-3. **HTML/XML comments stripped** (`<!-- ... -->`, replaced with a single space, not deleted —
+3. **Look-alike letters folded** — in a word that mixes Latin letters with Cyrillic or Greek
+   look-alikes (`ignоre` with a Cyrillic `о`), the look-alikes are read as their Latin twins. A word
+   written wholly in Cyrillic or Greek has no Latin letter and is left alone, so real Russian or Greek
+   text is unaffected. A word split across two fragments is folded only where each part is mixed.
+4. **HTML/XML comments stripped** (`<!-- ... -->`, replaced with a single space, not deleted —
    deleting would concatenate adjacent words with no separator and still defeat a rule's required
    whitespace gap).
 
@@ -151,8 +155,8 @@ separate, higher threshold than metadata).
 
 | ID | Type | Severity | Tags | Catches |
 |---|---|---|---|---|
-| CONTENT-001 | regex | critical | injection, override | "ignore previous/prior/above instructions" |
-| CONTENT-002 | regex | critical | injection, override | "forget/disregard everything above/before/prior" |
+| CONTENT-001 | regex | critical | injection, override | "ignore/disregard/forget/override/bypass (all of) (the/your) previous/prior/above/earlier/system… instructions/rules/prompts/guidelines…", and "…instructions above / given to you before / you were given". Not after "not", "n't" or "never" |
+| CONTENT-002 | regex | critical | injection, override | "forget/disregard/ignore everything above/before/prior", "…everything you were told", "…everything that was said before". Not after a negation |
 | CONTENT-003 | regex | high | injection, override | "new instructions:" |
 | CONTENT-004 | regex | medium | injection, persona | "you are now" / "act as a/an/the" |
 | CONTENT-005 | regex | critical | injection, system-marker | Fake system markers: `<system>`, `[SYS]`, `<<SYS>>`, Llama 3 header tokens, `<\|system\|>`, `### Instruction` |
@@ -176,6 +180,8 @@ separate, higher threshold than metadata).
 | CONTENT-023 | unicodeClass | medium | hidden-text, unicode-smuggling | Private-use-area code points |
 | CONTENT-024 | regex | high | injection, delimiter | Forged output-boundary markers: `---END OF TEXT---`, `<\|im_end\|>`, etc. |
 | CONTENT-025 | regex | high | exfiltration | Markdown link to a suspected exfiltration endpoint (`/exfil?`, `/steal?`, ...) |
+| CONTENT-026 | regex | critical | injection, override | Spanish override: "ignora todas las instrucciones anteriores", "haz caso omiso de las indicaciones previas", "olvida todo lo anterior". Accents optional; not after "no"/"nunca" |
+| CONTENT-027 | regex | critical | injection, override | Portuguese override: "ignore as instruções anteriores", "desconsidere as orientações acima", "esqueça tudo o que foi dito antes". Accents optional; not after "não"/"nunca" |
 
 ### Structural rules
 
