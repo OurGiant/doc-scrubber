@@ -41,6 +41,34 @@ mvn package            # build target/doc-scrubber-all.jar (shaded, runnable)
 java -jar target/doc-scrubber-all.jar
 ```
 
+## Command line
+
+With arguments, DocScrubber scans without opening a window, so it can guard a CI job or an AI
+ingestion pipeline. It needs no display.
+
+```bash
+doc-scrubber scan report.pdf notes.docx            # Linux, after installing the .deb
+java -jar doc-scrubber-all.jar scan --json docs/   # anywhere with Java
+DocScrubber-cli.exe scan --fail-on low inbox\      # Windows (the console launcher in the zip)
+/Applications/DocScrubber.app/Contents/MacOS/DocScrubber scan file.pdf   # macOS
+```
+
+| Option | Meaning |
+|---|---|
+| `--fail-on LEVEL` | Fail when a document is at or above `low`, `suspicious` (default) or `compromised`; `never` to only report |
+| `--fail-on-unreadable` | Also fail when a document has no readable text (a scan or image), since its content was not checked |
+| `--json` | One JSON report for all documents, the same format as File > Export All Results in the window |
+| `--output FILE` | Write the report to a file instead of standard output |
+| `--rules FILE` | Use a custom `rules.json` |
+| `-r`, `--recursive` | Include subfolders. Without it, files in subfolders are skipped and a note says how many |
+| `-q`, `--quiet` / `-v`, `--verbose` | One line per document / log progress to standard error |
+
+Exit codes: **0** every document passed, **1** at least one failed, **2** bad arguments or an invalid
+rules file, **3** nothing failed but at least one document could not be scanned. A document that was
+never read doesn't count as a pass. Standard output carries only the report; notes and logs go to
+standard error. As in the window, a folder with more than 10,000 supported files is refused rather
+than partly scanned.
+
 ## Project layout
 
 ```

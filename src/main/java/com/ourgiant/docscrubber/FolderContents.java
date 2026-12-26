@@ -1,4 +1,4 @@
-package com.ourgiant.docscrubber.gui;
+package com.ourgiant.docscrubber;
 
 import java.io.IOException;
 import java.nio.file.DirectoryIteratorException;
@@ -25,13 +25,13 @@ import java.util.function.Predicate;
  * @param tooManyNested    the folder and its subfolders together are over the limit
  * @param unreadableFolders subfolders that could not be opened and so were left out
  */
-record FolderContents(List<Path> direct, List<Path> nested, boolean tooManyDirect, boolean tooManyNested, int unreadableFolders) {
+public record FolderContents(List<Path> direct, List<Path> nested, boolean tooManyDirect, boolean tooManyNested, int unreadableFolders) {
 
-    static final int MAX_FILES = 10_000;
+    public static final int MAX_FILES = 10_000;
     /** Also bounds the search itself, for trees that are huge but hold few supported files. */
     private static final int MAX_ENTRIES = 500_000;
 
-    static FolderContents read(Path folder, Predicate<Path> supported) throws IOException {
+    public static FolderContents read(Path folder, Predicate<Path> supported) throws IOException {
         return read(folder, supported, MAX_FILES, MAX_ENTRIES);
     }
 
@@ -64,7 +64,7 @@ record FolderContents(List<Path> direct, List<Path> nested, boolean tooManyDirec
         return new FolderContents(direct, walk.files, false, walk.overLimit, walk.unreadable);
     }
 
-    List<Path> all() {
+    public List<Path> all() {
         List<Path> all = new ArrayList<>(direct);
         all.addAll(nested);
         all.sort(Comparator.naturalOrder());

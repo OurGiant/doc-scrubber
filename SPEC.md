@@ -352,3 +352,25 @@ and the Spanish "ignora todas las instrucciones anteriores" all scored Clean.
 - Checked on the real desktop with a paced harness (one window, no dialogs, about a second between
   steps, its own preferences folder): re-add after edit, failed rescan, evidence in a long file, and
   a watched file created, overwritten and replaced by a move.
+
+## Command line (#57)
+
+`doc-scrubber scan [options] <path>...` scans without a window. `Main` checks for arguments before
+anything loads Swing, AWT or logging, and the window code moved to `GuiLauncher`, so the command line
+runs on a headless server.
+
+- **Exit codes 0/1/2/3**: a gate must not pass a file it never read, so a scan error is its own
+  failure (3), outranked only by a real finding (1). Bad arguments and invalid rules are 2.
+- **No readable text passes by default**, as the verdict is Clean; `--fail-on-unreadable` fails it.
+  The text output and JSON always say it wasn't checked.
+- **Standard output is only the report.** Logs moved to standard error (the window included), and
+  are quiet unless `--verbose`. POI's Log4j "no logging provider" line is gone: the Log4j API now
+  uses its own simple logger at WARN.
+- **Folders follow the window's rules** (`FolderContents`, moved out of `gui`): own files only
+  unless `--recursive`, skipped subfolder files counted on standard error, over 10,000 files refused.
+- **One multi-file JSON format** (`BatchReportWriter`) for `--json` and the window's new File > Export
+  All Results. Each document carries a `status` (scanned, error or pending) so a pipeline can tell a
+  clean scan from no scan.
+- **Windows gets a second launcher**, `DocScrubber-cli.exe`, built with `win-console=true`: the
+  windowed launcher can't print to a terminal. Checked with a local Linux jpackage build; the
+  Windows-only setting can only be checked on a Windows release build.

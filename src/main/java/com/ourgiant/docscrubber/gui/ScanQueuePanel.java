@@ -1,5 +1,6 @@
 package com.ourgiant.docscrubber.gui;
 
+import com.ourgiant.docscrubber.FolderContents;
 import com.ourgiant.docscrubber.parser.ParserRegistry;
 
 import javax.swing.*;

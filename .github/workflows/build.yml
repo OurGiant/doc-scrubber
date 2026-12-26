@@ -60,6 +60,7 @@ jobs:
             --app-version ${{ steps.version.outputs.version }} \
             --type app-image \
             --icon src/packaging/app-icon.ico \
+            --add-launcher DocScrubber-cli=src/packaging/windows/doc-scrubber-cli.properties \
             --dest installer-output
 
       - name: Zip app image
